@@ -1236,6 +1236,20 @@ function batteryText(rt) {
     (rt.battery_charging === true ? " · CHARGING" : "");
 }
 
+// The ads line (1.0.27, December 12, 2026): how many YouTube
+// ads the unit has counted today (America/New_York), as a
+// sub-line under its state in the battery line's family —
+// the count the phone itself keeps and reports at every
+// check-in. No reported count, no line: a unit on an older
+// build makes no ad claim, and the dashboard never invents
+// one. Every fleet's cards carry it — each side sees only
+// its own fleet's numbers, as with every fact on the card.
+function adsText(rt) {
+  if (!rt || typeof rt.ads_today !== "number" ||
+      !Number.isFinite(rt.ads_today)) return null;
+  return "ADS TODAY " + Math.round(rt.ads_today);
+}
+
 // The live window (visibility build): while a unit's window
 // stands, answers land in under a minute; outside one, a
 // command's first hop rides the unit's next check-in. The
@@ -1946,7 +1960,7 @@ async function loadFleet(user) {
       eps().from("organizations").select("id, slug, display_name, is_root_authority, is_test").order("display_name"),
       eps().from("system_units").select("id, organization_id, unit_key, status, operator_disabled"),
       eps().from("fleet_label_assignments").select("system_unit_id, label").is("unassigned_at", null),
-      eps().from("unit_runtime_state").select("system_unit_id, current_platform, updated_at, local_disabled, reported_platform, conducting, current_entry, session_started_at, session_deadline_at, last_session_platform, last_session_ended_at, update_state, update_offered_code, music_active, music_reason, music_fact_at, music_word, music_word_since_at, media_observed, music_platform, media_fact_at, last_checkin_at, dispatch_category, dispatch_action, dispatch_failed_at, live_until, battery_percent, battery_charging, battery_fact_at"),
+      eps().from("unit_runtime_state").select("system_unit_id, current_platform, updated_at, local_disabled, reported_platform, conducting, current_entry, session_started_at, session_deadline_at, last_session_platform, last_session_ended_at, update_state, update_offered_code, music_active, music_reason, music_fact_at, music_word, music_word_since_at, media_observed, music_platform, media_fact_at, last_checkin_at, dispatch_category, dispatch_action, dispatch_failed_at, live_until, battery_percent, battery_charging, battery_fact_at, ads_this_session, ads_today, ads_fact_at"),
       eps().from("heartbeats").select("system_unit_id, recorded_at").order("recorded_at", { ascending: false }).limit(500),
       eps().from("billing_periods").select("organization_id, service_month, billing_state").order("service_month", { ascending: false }),
       eps().from("notice_outbox").select("organization_id, state"),
@@ -2252,6 +2266,7 @@ async function loadFleet(user) {
       // while the triple stands and gone when it clears.
       const df = dispatchFailureLabel(rt);
       const batt = batteryText(rt);
+      const ads = adsText(rt);
       const sess = sessionMarkerText(rt);
       const statusHtml = esc(st.word) +
         (st.entry ? "<div class='sub-line'>" + esc(st.entry) + "</div>" : "") +
@@ -2260,7 +2275,8 @@ async function loadFleet(user) {
         (df ? "<div class='sub-line'>" + esc(df) + "</div>" : "") +
         (times ? "<div class='sub-line'>" + esc(times) + "</div>" : "") +
         (last ? "<div class='sub-line'>" + esc(last) + "</div>" : "") +
-        (batt ? "<div class='sub-line'>" + esc(batt) + "</div>" : "");
+        (batt ? "<div class='sub-line'>" + esc(batt) + "</div>" : "") +
+        (ads ? "<div class='sub-line'>" + esc(ads) + "</div>" : "");
       unitStatusHtml[u.id] = statusHtml;
       const ver = versionOf[u.id];
       // Critical alerts (Part 3), unit level — each line names
@@ -3036,6 +3052,42 @@ function renderReportWeek(row, open) {
     }
     wrap.appendChild(reportEl("div", "rc-line", line));
   });
+  // The ads section (1.0.27, December 12, 2026): present
+  // only on reports whose production read the daily ad
+  // records — an older report renders exactly as it always
+  // has. Per phone: the week's ads, its YouTube hours, and
+  // its ads per hour (the fair cross-phone rate); then the
+  // fleet's week total; then the weekly average, which the
+  // section carries only once at least two full weeks of
+  // history stand behind the week.
+  const adsSec = (rep.ads && typeof rep.ads === "object") ? rep.ads : null;
+  if (adsSec) {
+    wrap.appendChild(reportEl("div", "rc-sec", "ADS THIS WEEK"));
+    const adUnits = Array.isArray(adsSec.units) ? adsSec.units : [];
+    adUnits.forEach(u => {
+      if (!u || typeof u !== "object") return;
+      let line = String(u.label || "") + " — " + num(u.ads) +
+        (num(u.ads) === 1 ? " ad · " : " ads · ") +
+        num(u.youtube_hours) +
+        (num(u.youtube_hours) === 1 ? " hour" : " hours") +
+        " of YouTube";
+      if (typeof u.ads_per_hour === "number" &&
+          Number.isFinite(u.ads_per_hour)) {
+        line += " · " + u.ads_per_hour + " ads per hour";
+      }
+      line += ".";
+      wrap.appendChild(reportEl("div", "rc-line", line));
+    });
+    wrap.appendChild(reportEl("div", "rc-line",
+      "Fleet — " + num(adsSec.fleet_ads) +
+      (num(adsSec.fleet_ads) === 1 ? " ad" : " ads") + " this week."));
+    if (typeof adsSec.weekly_average_ads === "number" &&
+        Number.isFinite(adsSec.weekly_average_ads)) {
+      wrap.appendChild(reportEl("div", "rc-line",
+        "Average week — " + num(adsSec.weekly_average_ads) +
+        " ads (over " + num(adsSec.full_weeks) + " full weeks)."));
+    }
+  }
   [["NEEDED YOUR HANDS", rep.needed_hands, "Nothing needed your hands this week."],
    ["WATCH ITEMS", rep.watch_items, "No watch items."],
    ["CHANGES THIS WEEK", rep.changes, "No changes recorded."],
