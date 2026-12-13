@@ -277,6 +277,52 @@
     color: var(--text); font-size: 14.5px; font-weight: 600;
     font-family: inherit; animation: rise 0.6s ease-out both;
   }
+  /* Subscriptions page: the two plans side by side (stacked
+     on a narrow screen), in the page's own card dress — the
+     standing plan carries the gold edge, the other the quiet
+     outline. The switch control is an anchor dressed as the
+     primary control button; on the owner account's mirror it
+     renders as a still span in the quiet voice — no anchor,
+     nothing to click through. See renderSubscriptions. */
+  .sub-plans {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 640px) {
+    .sub-plans { grid-template-columns: 1fr; }
+  }
+  .sub-plan {
+    background: var(--surface); border: 1px solid var(--outline);
+    border-radius: 10px; padding: 20px;
+  }
+  .sub-plan.current { border-color: var(--gold); }
+  .sub-plan .sub-name { font-size: 17px; font-weight: 700; }
+  .sub-plan .sub-price {
+    color: var(--gold); font-size: 15px; font-weight: 700;
+    letter-spacing: .04em; margin-top: 4px;
+  }
+  .sub-plan .sub-list {
+    margin: 14px 0 0; padding-left: 18px;
+    font-size: 13.5px; line-height: 1.5; color: var(--secondary);
+  }
+  .sub-plan .sub-list li { margin: 5px 0; }
+  .sub-plan .sub-btn {
+    display: inline-block; margin-top: 18px; height: 34px;
+    line-height: 34px; padding: 0 14px; border-radius: 7px;
+    background: var(--gold); color: var(--on-gold);
+    border: 1px solid var(--gold);
+    font-size: 12.5px; font-weight: 600; letter-spacing: .04em;
+    text-decoration: none; cursor: pointer;
+  }
+  .sub-plan .sub-btn:active { background: var(--gold-pressed); }
+  .sub-plan .sub-btn.disabled {
+    background: transparent; color: var(--secondary);
+    border-color: var(--outline); cursor: default;
+  }
+  .sub-plan .sub-btn.disabled:active { background: transparent; }
+  .sub-plan .sub-note {
+    font-size: 12.5px; color: var(--hint); margin-top: 8px;
+  }
   /* Step 7 Part 4 — the finishing pieces.
      Queue reset: the quiet sibling on the controls row — same
      34px / 7px rounding as every control, but in the secondary
@@ -459,6 +505,7 @@
             <button id="playlistNavBtn" class="menu-item">Playlist Management</button>
             <button id="clientsNavBtn" class="menu-item" hidden>Clients</button>
             <button id="reportsNavBtn" class="menu-item" hidden>Fleet Report</button>
+            <button id="subsNavBtn" class="menu-item">Subscriptions</button>
             <button id="wizardBtn" class="menu-item" hidden>The Wizard</button>
             <button id="rainBtn" class="menu-item">Gold Rush</button>
             <button id="downloadBtn" class="menu-item">Download the app</button>
@@ -510,6 +557,10 @@
         <div id="reportList"></div>
         <div id="reportLine" class="cmd-line"></div>
       </div>
+    </div>
+    <div id="subscriptionsView" hidden>
+      <div class="view-head">SUBSCRIPTIONS</div>
+      <div id="subPlans"></div>
     </div>
     <div id="fleetErr" class="err"></div>
   </div>
@@ -750,7 +801,7 @@ let renderedOrgs = [];     // org ids rendered by the latest loadFleet, in displ
 // every company (management is occasional, and the Elevation
 // box holds the whole pool), and their toggles persist under
 // their OWN key, separate from the fleet cards' choices.
-let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports'
+let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions'
 const plOrgExpanded = {};   // org id -> bool: the playlist boxes' expansion choices
 try {
   const savedPl = JSON.parse(localStorage.getItem("epsPlOrgExpanded") || "{}");
@@ -764,15 +815,17 @@ function applyView() {
   const playlistView = document.getElementById("playlistView");
   const clientsView = document.getElementById("clientsView");
   const reportView = document.getElementById("reportView");
+  const subscriptionsView = document.getElementById("subscriptionsView");
   if (fleetView) fleetView.hidden = currentView !== "fleet";
   if (playlistView) playlistView.hidden = currentView !== "playlists";
   if (clientsView) clientsView.hidden = currentView !== "clients";
   if (reportView) reportView.hidden = currentView !== "reports";
+  if (subscriptionsView) subscriptionsView.hidden = currentView !== "subscriptions";
 }
 
 function setView(name) {
   currentView = (name === "playlists" || name === "clients" ||
-    name === "reports") ? name : "fleet";
+    name === "reports" || name === "subscriptions") ? name : "fleet";
   try { localStorage.setItem("epsDashView", currentView); } catch (e) {}
   applyView();
   // Opening the report page is what "checking the fleet
@@ -1944,7 +1997,7 @@ async function loadFleet(user) {
     const savedView = localStorage.getItem("epsDashView");
     currentView =
       (savedView === "playlists" || savedView === "clients" ||
-       savedView === "reports")
+       savedView === "reports" || savedView === "subscriptions")
         ? savedView : "fleet";
   } catch (e) { currentView = "fleet"; }
   applyView();
@@ -2214,6 +2267,12 @@ async function loadFleet(user) {
   // and a client account signed in on the same browser.
   if (clientOrgIds.size === 0 && currentView === "clients") setView("fleet");
   if (!seesRoot && currentView === "reports") setView("fleet");
+  // The SUBSCRIPTIONS page stands on every account — a
+  // client sees its own organization's plan; the owner
+  // account sees the mirror (see renderSubscriptions). It
+  // renders here, with the fleet, where the account's
+  // organizations are known.
+  renderSubscriptions(fleets, seesRoot);
   fleets.forEach(org => {
     // Critical alerts (Part 3), organization level: the billing
     // states the account-state read already computes. Part 4
@@ -3125,6 +3184,101 @@ async function loadFleetReports() {
   }
 }
 
+// --- Subscriptions ----------------------------------------
+// The plans page: EPS Core and EPS Guard, side by side. A
+// CLIENT account sees its own organization's standing — its
+// current plan marked, the other plan carrying the switch
+// anchor to that plan's Stripe checkout. The OWNER account
+// sees a MIRROR of the client's page (Anthony's direction:
+// the owner sees how it looks, and nothing on the mirror
+// works): the same cards, the seeded client's current-plan
+// mark, and the switch control rendered still — no anchor
+// at all, so the owner can never click through to a client
+// checkout. Org isolation holds the way it holds everywhere
+// on this page: a client account's render is computed from
+// its own organization alone, and no other organization's
+// plan state is ever named on its page.
+//
+// The current-plan state stands here as a seeded record,
+// one entry per client organization, until a back-end home
+// for it is built; a client organization with no entry
+// stands on Core, the base plan every client starts on.
+// The Stripe links are placeholders until the real Payment
+// Links are created and swapped in at publish time.
+const STRIPE_CORE_LINK = "https://buy.stripe.com/9B6dR8ac2gq6d8B1YFffy00";
+const STRIPE_GUARD_LINK = "https://buy.stripe.com/6oU14m83U5Ls7Oh32Jffy01";
+const SUBSCRIPTION_CURRENT_PLAN = {
+  // Tizle Software — the first client on Guard's road.
+  "3266a533-1a5f-49ef-8b08-d2aa59d619a5": "core",
+};
+const SUBSCRIPTION_PLANS = [
+  {
+    id: "core", name: "EPS Core", price: "$17.50/month",
+    switchLabel: "Switch to Core", link: STRIPE_CORE_LINK,
+    bullets: [
+      "EPS license — up to 24 devices",
+      "Usage share",
+      "Your own dashboard",
+      "App updates as they release",
+      "You run your fleet yourself",
+    ],
+  },
+  {
+    id: "guard", name: "EPS Guard", price: "$32.50/month",
+    switchLabel: "Switch to Guard", link: STRIPE_GUARD_LINK,
+    bullets: [
+      "Everything in Core",
+      "Your fleet watched around the clock",
+      "A phone that stops, never starts, or misses a shuffle gets restarted or moved to the next session on its own",
+      "Battery warnings caught before a phone dies",
+      "You're only contacted when it's something the Watchman can't fix — internet out, or a phone locked",
+      "Nothing to install or set up on your end",
+    ],
+  },
+];
+
+function renderSubscriptions(orgs, seesRoot) {
+  const host = document.getElementById("subPlans");
+  if (!host) return;
+  // Whose plan state the cards carry: a client account's own
+  // organization; on the owner's mirror, the seeded client's
+  // (the one seeded entry above). The owner organization
+  // itself holds no plan state — the mirror is a view of the
+  // client's page, never of the owner's own account.
+  let planOrgId = null;
+  if (seesRoot) {
+    const seeded = Object.keys(SUBSCRIPTION_CURRENT_PLAN);
+    planOrgId = seeded.length ? seeded[0] : null;
+  } else {
+    const own = (orgs || []).find(o => !o.is_root_authority);
+    planOrgId = own ? own.id : null;
+  }
+  const currentPlan = planOrgId
+    ? (SUBSCRIPTION_CURRENT_PLAN[planOrgId] || "core") : null;
+  host.innerHTML = '<div class="sub-plans">' + SUBSCRIPTION_PLANS.map(plan => {
+    const isCurrent = plan.id === currentPlan;
+    let html = '<div class="sub-plan' + (isCurrent ? " current" : "") + '">' +
+      '<div class="sub-name">' + esc(plan.name) +
+      (isCurrent ? '<span class="badge">CURRENT PLAN</span>' : "") + "</div>" +
+      '<div class="sub-price">' + esc(plan.price) + "</div>" +
+      '<ul class="sub-list">' +
+      plan.bullets.map(b => "<li>" + esc(b) + "</li>").join("") +
+      "</ul>";
+    if (!isCurrent) {
+      if (seesRoot) {
+        // The mirror's control: rendered, never an anchor.
+        html += '<span class="sub-btn disabled" aria-disabled="true">' +
+          esc(plan.switchLabel) + "</span>" +
+          '<div class="sub-note">Client view — display only</div>';
+      } else {
+        html += '<a class="sub-btn" href="' + esc(plan.link) +
+          '" target="_blank" rel="noopener">' + esc(plan.switchLabel) + "</a>";
+      }
+    }
+    return html + "</div>";
+  }).join("") + "</div>";
+}
+
 // --- Client support (client-side) -------------------------
 // The client's own door to Elevation support (November 13,
 // 2026): the section above stands on client accounts only
@@ -3596,6 +3750,7 @@ document.getElementById("fleetNavBtn").addEventListener("click", () => setView("
 document.getElementById("clientsNavBtn").addEventListener("click", () => setView("clients"));
 document.getElementById("playlistNavBtn").addEventListener("click", () => setView("playlists"));
 document.getElementById("reportsNavBtn").addEventListener("click", () => setView("reports"));
+document.getElementById("subsNavBtn").addEventListener("click", () => setView("subscriptions"));
 document.getElementById("reportAlert").addEventListener("click", () => setView("reports"));
 
 // Download the app (Step 9 Part 1, Anthony's design, October 29,
