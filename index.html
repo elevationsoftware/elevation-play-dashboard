@@ -1306,6 +1306,18 @@ function adsText(rt) {
   return "ADS TODAY " + Math.round(rt.ads_today);
 }
 
+// The streams line (1.0.28, December 13, 2026): the ads
+// line's twin — how many Apple Music streams the unit has
+// counted today (America/New_York), in the same sub-line
+// dress, under the same rule: no reported count, no line.
+// Every fleet's cards carry it, each side seeing only its
+// own fleet's numbers.
+function streamsText(rt) {
+  if (!rt || typeof rt.streams_today !== "number" ||
+      !Number.isFinite(rt.streams_today)) return null;
+  return "STREAMS TODAY " + Math.round(rt.streams_today);
+}
+
 // The live window (visibility build): while a unit's window
 // stands, answers land in under a minute; outside one, a
 // command's first hop rides the unit's next check-in. The
@@ -2016,7 +2028,7 @@ async function loadFleet(user) {
       eps().from("organizations").select("id, slug, display_name, is_root_authority, is_test").order("display_name"),
       eps().from("system_units").select("id, organization_id, unit_key, status, operator_disabled"),
       eps().from("fleet_label_assignments").select("system_unit_id, label").is("unassigned_at", null),
-      eps().from("unit_runtime_state").select("system_unit_id, current_platform, updated_at, local_disabled, reported_platform, conducting, current_entry, session_started_at, session_deadline_at, last_session_platform, last_session_ended_at, update_state, update_offered_code, music_active, music_reason, music_fact_at, music_word, music_word_since_at, media_observed, music_platform, media_fact_at, last_checkin_at, dispatch_category, dispatch_action, dispatch_failed_at, live_until, battery_percent, battery_charging, battery_fact_at, ads_this_session, ads_today, ads_fact_at"),
+      eps().from("unit_runtime_state").select("system_unit_id, current_platform, updated_at, local_disabled, reported_platform, conducting, current_entry, session_started_at, session_deadline_at, last_session_platform, last_session_ended_at, update_state, update_offered_code, music_active, music_reason, music_fact_at, music_word, music_word_since_at, media_observed, music_platform, media_fact_at, last_checkin_at, dispatch_category, dispatch_action, dispatch_failed_at, live_until, battery_percent, battery_charging, battery_fact_at, ads_this_session, ads_today, ads_fact_at, streams_this_session, streams_today, streams_fact_at"),
       eps().from("heartbeats").select("system_unit_id, recorded_at").order("recorded_at", { ascending: false }).limit(500),
       eps().from("billing_periods").select("organization_id, service_month, billing_state").order("service_month", { ascending: false }),
       eps().from("notice_outbox").select("organization_id, state"),
@@ -2329,6 +2341,7 @@ async function loadFleet(user) {
       const df = dispatchFailureLabel(rt);
       const batt = batteryText(rt);
       const ads = adsText(rt);
+      const streams = streamsText(rt);
       const sess = sessionMarkerText(rt);
       const statusHtml = esc(st.word) +
         (st.entry ? "<div class='sub-line'>" + esc(st.entry) + "</div>" : "") +
@@ -2338,7 +2351,8 @@ async function loadFleet(user) {
         (times ? "<div class='sub-line'>" + esc(times) + "</div>" : "") +
         (last ? "<div class='sub-line'>" + esc(last) + "</div>" : "") +
         (batt ? "<div class='sub-line'>" + esc(batt) + "</div>" : "") +
-        (ads ? "<div class='sub-line'>" + esc(ads) + "</div>" : "");
+        (ads ? "<div class='sub-line'>" + esc(ads) + "</div>" : "") +
+        (streams ? "<div class='sub-line'>" + esc(streams) + "</div>" : "");
       unitStatusHtml[u.id] = statusHtml;
       const ver = versionOf[u.id];
       // Critical alerts (Part 3), unit level — each line names
@@ -3148,6 +3162,41 @@ function renderReportWeek(row, open) {
       wrap.appendChild(reportEl("div", "rc-line",
         "Average week — " + num(adsSec.weekly_average_ads) +
         " ads (over " + num(adsSec.full_weeks) + " full weeks)."));
+    }
+  }
+  // The streams section (1.0.28, December 13, 2026): the
+  // ads section's twin — present only on reports whose
+  // production read the daily records' stream columns.
+  // Per phone: the week's streams, its Apple Music hours,
+  // and its streams per hour; then the fleet's week total;
+  // then the weekly average under the same two-full-weeks
+  // rule.
+  const streamsSec = (rep.streams && typeof rep.streams === "object") ? rep.streams : null;
+  if (streamsSec) {
+    wrap.appendChild(reportEl("div", "rc-sec", "STREAMS THIS WEEK"));
+    const streamUnits = Array.isArray(streamsSec.units) ? streamsSec.units : [];
+    streamUnits.forEach(u => {
+      if (!u || typeof u !== "object") return;
+      let line = String(u.label || "") + " — " + num(u.streams) +
+        (num(u.streams) === 1 ? " stream · " : " streams · ") +
+        num(u.apple_hours) +
+        (num(u.apple_hours) === 1 ? " hour" : " hours") +
+        " of Apple Music";
+      if (typeof u.streams_per_hour === "number" &&
+          Number.isFinite(u.streams_per_hour)) {
+        line += " · " + u.streams_per_hour + " streams per hour";
+      }
+      line += ".";
+      wrap.appendChild(reportEl("div", "rc-line", line));
+    });
+    wrap.appendChild(reportEl("div", "rc-line",
+      "Fleet — " + num(streamsSec.fleet_streams) +
+      (num(streamsSec.fleet_streams) === 1 ? " stream" : " streams") + " this week."));
+    if (typeof streamsSec.weekly_average_streams === "number" &&
+        Number.isFinite(streamsSec.weekly_average_streams)) {
+      wrap.appendChild(reportEl("div", "rc-line",
+        "Average week — " + num(streamsSec.weekly_average_streams) +
+        " streams (over " + num(streamsSec.full_weeks) + " full weeks)."));
     }
   }
   [["NEEDED YOUR HANDS", rep.needed_hands, "Nothing needed your hands this week."],
