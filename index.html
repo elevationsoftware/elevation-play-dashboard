@@ -277,6 +277,32 @@
     color: var(--text); font-size: 14.5px; font-weight: 600;
     font-family: inherit; animation: rise 0.6s ease-out both;
   }
+  /* THE COUNT: the gold dial at the page's head — a ring
+     that fills with gold (--gold is #C8A86A, the house
+     gold) toward last month's combined estimate, the
+     current month's estimate standing in its center.
+     See renderMonthlyCount. */
+  .count-dial-wrap {
+    position: relative; width: 190px; height: 190px;
+    margin: 10px auto 4px;
+  }
+  .count-dial-wrap svg { display: block; transform: rotate(-90deg); }
+  .count-dial-track { fill: none; stroke: var(--outline); stroke-width: 12; }
+  .count-dial-fill {
+    fill: none; stroke: var(--gold); stroke-width: 12;
+    stroke-linecap: butt;
+  }
+  .count-dial-center {
+    position: absolute; inset: 0; display: flex;
+    flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; pointer-events: none;
+  }
+  .count-dial-amount { font-size: 26px; font-weight: 700; color: var(--text); }
+  .count-dial-sub { font-size: 12px; color: var(--hint); margin-top: 2px; }
+  .count-dial-caption {
+    text-align: center; font-size: 13.5px; line-height: 1.45;
+    color: var(--secondary); margin: 6px auto 14px; max-width: 420px;
+  }
   /* Subscriptions page: the two plans side by side (stacked
      on a narrow screen), in the page's own card dress — the
      standing plan carries the gold edge, the other the quiet
@@ -509,6 +535,7 @@
             <button id="clientsNavBtn" class="menu-item" hidden>Clients</button>
             <button id="reportsNavBtn" class="menu-item" hidden>Fleet Report</button>
             <button id="subsNavBtn" class="menu-item">Subscriptions</button>
+            <button id="countNavBtn" class="menu-item">THE COUNT</button>
             <button id="wizardBtn" class="menu-item" hidden>The Wizard</button>
             <button id="rainBtn" class="menu-item">Gold Rush</button>
             <button id="downloadBtn" class="menu-item">Download the app</button>
@@ -564,6 +591,14 @@
     <div id="subscriptionsView" hidden>
       <div class="view-head">SUBSCRIPTIONS</div>
       <div id="subPlans"></div>
+    </div>
+    <div id="countView" hidden>
+      <div class="view-head" id="countHead">THE COUNT</div>
+      <div id="countCtl" class="report-ctl">
+        <div id="countDial"></div>
+        <div id="countList"></div>
+        <div id="countLine" class="cmd-line"></div>
+      </div>
     </div>
     <div id="fleetErr" class="err"></div>
   </div>
@@ -804,7 +839,7 @@ let renderedOrgs = [];     // org ids rendered by the latest loadFleet, in displ
 // every company (management is occasional, and the Elevation
 // box holds the whole pool), and their toggles persist under
 // their OWN key, separate from the fleet cards' choices.
-let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions'
+let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions' | 'count'
 const plOrgExpanded = {};   // org id -> bool: the playlist boxes' expansion choices
 try {
   const savedPl = JSON.parse(localStorage.getItem("epsPlOrgExpanded") || "{}");
@@ -819,16 +854,19 @@ function applyView() {
   const clientsView = document.getElementById("clientsView");
   const reportView = document.getElementById("reportView");
   const subscriptionsView = document.getElementById("subscriptionsView");
+  const countView = document.getElementById("countView");
   if (fleetView) fleetView.hidden = currentView !== "fleet";
   if (playlistView) playlistView.hidden = currentView !== "playlists";
   if (clientsView) clientsView.hidden = currentView !== "clients";
   if (reportView) reportView.hidden = currentView !== "reports";
   if (subscriptionsView) subscriptionsView.hidden = currentView !== "subscriptions";
+  if (countView) countView.hidden = currentView !== "count";
 }
 
 function setView(name) {
   currentView = (name === "playlists" || name === "clients" ||
-    name === "reports" || name === "subscriptions") ? name : "fleet";
+    name === "reports" || name === "subscriptions" ||
+    name === "count") ? name : "fleet";
   try { localStorage.setItem("epsDashView", currentView); } catch (e) {}
   applyView();
   // Opening the report page is what "checking the fleet
@@ -2012,7 +2050,8 @@ async function loadFleet(user) {
     const savedView = localStorage.getItem("epsDashView");
     currentView =
       (savedView === "playlists" || savedView === "clients" ||
-       savedView === "reports" || savedView === "subscriptions")
+       savedView === "reports" || savedView === "subscriptions" ||
+       savedView === "count")
         ? savedView : "fleet";
   } catch (e) { currentView = "fleet"; }
   applyView();
@@ -2288,6 +2327,13 @@ async function loadFleet(user) {
   // renders here, with the fleet, where the account's
   // organizations are known.
   renderSubscriptions(fleets, seesRoot);
+  // THE COUNT stands on every account too — the view
+  // function scopes the answer to the caller's own
+  // organization (the owner's page carries the money
+  // lines and the measured rates; a client's page shows
+  // its counts alone). A failed read leaves the page
+  // standing with its line saying so.
+  loadMonthlyCount();
   fleets.forEach(org => {
     // Critical alerts (Part 3), organization level: the billing
     // states the account-state read already computes. Part 4
@@ -3236,6 +3282,291 @@ async function loadFleetReports() {
   }
 }
 
+// --- THE COUNT ---------------------------------------------
+// The monthly page (Anthony's direction, December 13,
+// 2026): every month the caller's fleet has on record,
+// newest first — ads on YouTube (Y) and streams on Apple
+// (A), the hours under each count, the change from the
+// month before beside each total, and every phone's own
+// row under its month. The page renders only what
+// eps-monthly-view returns; the caller-scoped definers
+// behind it decide whose months those are, so a client
+// account sees its own fleet's months and nothing of
+// Elevation's. The money lines stand on the OWNER's page
+// alone (the function's answer carries rates for the
+// owner and null for a client): a month's streams are
+// estimated at the measured Apple Music rate from EOS
+// Royalties, its ads at the working average below; the
+// measured rates themselves stand in their own block at
+// the page's foot, each with the plays it rests on. The
+// gold dial at the head fills with the current month's
+// combined estimate toward last month's final combined
+// estimate — or, while no earlier month stands, with the
+// share of the current month gone by.
+const COUNT_NAME = "THE COUNT";
+// Anthony's settled working average for a YouTube ad
+// (December 12, 2026) — the ads estimate's basis, named
+// as a working average on the page. The streams estimate
+// never uses a constant: it uses the measured Apple
+// Music rate the function returns from EOS Royalties.
+const COUNT_ADS_WORKING_AVERAGE = 0.0089;
+
+async function monthlyCountCall() {
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) throw new Error("no session");
+  const resp = await fetch(cfg.url + "/functions/v1/eps-monthly-view", {
+    method: "POST",
+    headers: {
+      "apikey": cfg.anonKey,
+      "Authorization": "Bearer " + session.access_token,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ action: "list" }),
+  });
+  const payload = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const err = new Error(payload.code || ("HTTP " + resp.status));
+    err.code = payload.code || null;
+    throw err;
+  }
+  return payload;
+}
+
+function countNum(x) {
+  return Math.round(Number(x) || 0).toLocaleString("en-US");
+}
+
+function countHours(seconds) {
+  const h = (Number(seconds) || 0) / 3600;
+  return (Math.round(h * 10) / 10).toLocaleString("en-US") +
+    (Math.round(h * 10) / 10 === 1 ? " hour" : " hours");
+}
+
+function countMoney(x) {
+  return "$" + (Number(x) || 0).toLocaleString("en-US",
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function countRateLabel(rate) {
+  return "$" + (Number(rate) || 0).toFixed(4);
+}
+
+const COUNT_MONTH_NAMES = ["January", "February", "March", "April",
+  "May", "June", "July", "August", "September", "October",
+  "November", "December"];
+
+function countMonthLabel(isoMonth) {
+  const parts = String(isoMonth || "").split("-");
+  const m = parseInt(parts[1], 10);
+  if (!parts[0] || !(m >= 1 && m <= 12)) return String(isoMonth || "");
+  return COUNT_MONTH_NAMES[m - 1] + " " + parts[0];
+}
+
+function countCurrentMonthKey() {
+  const now = new Date();
+  return now.getFullYear() + "-" +
+    String(now.getMonth() + 1).padStart(2, "0");
+}
+
+// The one estimate shape the page uses, for a month and
+// the measured rates: the ads estimate always stands
+// (the working average); the streams estimate stands
+// only when a measured Apple Music rate stands. Returns
+// null on a client's answer (no rates ride it).
+function countEstimate(month, rates) {
+  if (!Array.isArray(rates)) return null;
+  const apple = rates.find(r => r && r.store === "Apple Music" &&
+    r.rate !== null && r.rate !== undefined);
+  const adsEst = (Number(month.ads) || 0) * COUNT_ADS_WORKING_AVERAGE;
+  const streamsEst = apple
+    ? (Number(month.streams) || 0) * Number(apple.rate) : null;
+  return {
+    adsEst,
+    streamsEst,
+    appleRate: apple || null,
+    combined: adsEst + (streamsEst || 0),
+  };
+}
+
+function countChangeLine(value, prevValue) {
+  if (prevValue === null || prevValue === undefined) return "";
+  const diff = (Number(value) || 0) - (Number(prevValue) || 0);
+  const sign = diff > 0 ? "+" : (diff < 0 ? "−" : "+");
+  return " (" + sign + countNum(Math.abs(diff)) + ")";
+}
+
+function renderCountDial(months, rates) {
+  const dial = document.getElementById("countDial");
+  if (!dial) return;
+  dial.replaceChildren();
+  // Estimates exist on the owner's page alone; a client
+  // page carries no dial (its answer carries no rates).
+  if (!Array.isArray(rates)) return;
+  const key = countCurrentMonthKey();
+  const idx = months.findIndex(m => String(m.month).slice(0, 7) === key);
+  const current = idx >= 0 ? months[idx] : null;
+  const previous = idx >= 0 ? (months[idx + 1] || null)
+    : (months[0] || null);
+  const curEst = current ? countEstimate(current, rates) : null;
+  const curCombined = curEst ? curEst.combined : 0;
+  let pct, caption;
+  if (previous) {
+    const prevEst = countEstimate(previous, rates);
+    const prevCombined = prevEst ? prevEst.combined : 0;
+    pct = prevCombined > 0
+      ? Math.min(100, (curCombined / prevCombined) * 100) : 100;
+    caption = countMonthLabel(key + "-01") + " so far — " +
+      countMoney(curCombined) + " estimated, against " +
+      countMonthLabel(previous.month) + "'s full month at " +
+      countMoney(prevCombined) + ".";
+  } else {
+    const now = new Date();
+    const daysInMonth = new Date(
+      now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const elapsed = (now.getDate() - 1) +
+      (now.getHours() * 3600 + now.getMinutes() * 60 +
+       now.getSeconds()) / 86400;
+    pct = Math.min(100, (elapsed / daysInMonth) * 100);
+    caption = "No earlier month yet — the dial fills as " +
+      countMonthLabel(key + "-01") + " goes by (" +
+      now.getDate() + " of " + daysInMonth + " days in).";
+  }
+  const R = 80, C = 2 * Math.PI * R;
+  const wrap = reportEl("div", "count-dial-wrap");
+  const svg = document.createElementNS(
+    "http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "190");
+  svg.setAttribute("height", "190");
+  svg.setAttribute("viewBox", "0 0 190 190");
+  const track = document.createElementNS(
+    "http://www.w3.org/2000/svg", "circle");
+  track.setAttribute("cx", "95");
+  track.setAttribute("cy", "95");
+  track.setAttribute("r", String(R));
+  track.setAttribute("class", "count-dial-track");
+  const fill = document.createElementNS(
+    "http://www.w3.org/2000/svg", "circle");
+  fill.setAttribute("cx", "95");
+  fill.setAttribute("cy", "95");
+  fill.setAttribute("r", String(R));
+  fill.setAttribute("class", "count-dial-fill");
+  fill.setAttribute("stroke-dasharray", String(C));
+  fill.setAttribute("stroke-dashoffset",
+    String(C * (1 - pct / 100)));
+  svg.appendChild(track);
+  svg.appendChild(fill);
+  wrap.appendChild(svg);
+  const center = reportEl("div", "count-dial-center");
+  center.appendChild(reportEl("div", "count-dial-amount",
+    countMoney(curCombined)));
+  center.appendChild(reportEl("div", "count-dial-sub",
+    "estimated so far"));
+  wrap.appendChild(center);
+  dial.appendChild(wrap);
+  dial.appendChild(reportEl("div", "count-dial-caption", caption));
+}
+
+function renderCountMonth(month, prev, rates, open) {
+  const wrap = reportEl("details", "rc-week");
+  if (open) wrap.open = true;
+  const isCurrent = String(month.month).slice(0, 7) ===
+    countCurrentMonthKey();
+  wrap.appendChild(reportEl("summary", null,
+    countMonthLabel(month.month) +
+    (isCurrent ? " — current month" : "")));
+  const est = countEstimate(month, rates);
+
+  wrap.appendChild(reportEl("div", "rc-sec", "ADS — Y"));
+  wrap.appendChild(reportEl("div", "rc-line",
+    countNum(month.ads) + " ads" +
+    countChangeLine(month.ads, prev ? prev.ads : null)));
+  wrap.appendChild(reportEl("div", "rc-line",
+    countHours(month.youtube_seconds) + " on YouTube"));
+  if (est) {
+    wrap.appendChild(reportEl("div", "rc-line",
+      "≈ " + countMoney(est.adsEst) + " estimated — at the " +
+      countRateLabel(COUNT_ADS_WORKING_AVERAGE) +
+      " working average per ad"));
+  }
+
+  wrap.appendChild(reportEl("div", "rc-sec", "STREAMS — A"));
+  wrap.appendChild(reportEl("div", "rc-line",
+    countNum(month.streams) + " streams" +
+    countChangeLine(month.streams, prev ? prev.streams : null)));
+  wrap.appendChild(reportEl("div", "rc-line",
+    countHours(month.apple_seconds) + " on Apple"));
+  if (est && est.appleRate) {
+    wrap.appendChild(reportEl("div", "rc-line",
+      "≈ " + countMoney(est.streamsEst) + " estimated — at " +
+      countRateLabel(est.appleRate.rate) + " per play, measured from " +
+      countNum(est.appleRate.plays) +
+      " Apple Music plays in EOS Royalties"));
+  }
+
+  wrap.appendChild(reportEl("div", "rc-sec", "BY PHONE"));
+  const units = Array.isArray(month.units) ? month.units : [];
+  if (!units.length) {
+    wrap.appendChild(reportEl("div", "rc-line", "No phones on record."));
+  } else {
+    units.forEach(u => {
+      wrap.appendChild(reportEl("div", "rc-line",
+        (u.label || "—") + " — " + countNum(u.ads) + " ads · " +
+        countNum(u.streams) + " streams"));
+    });
+  }
+  return wrap;
+}
+
+function renderMonthlyCount(doc) {
+  const list = document.getElementById("countList");
+  if (!list) return;
+  const months = (doc && Array.isArray(doc.months)) ? doc.months : [];
+  const rates = doc ? doc.rates : null;
+  renderCountDial(months, rates);
+  list.replaceChildren();
+  if (!months.length) {
+    list.appendChild(reportEl("div", "rc-empty",
+      "No counts yet — the first month appears once the fleet has played."));
+    return;
+  }
+  months.forEach((month, i) => {
+    list.appendChild(renderCountMonth(
+      month, months[i + 1] || null, rates, i === 0));
+  });
+  if (Array.isArray(rates)) {
+    const block = reportEl("div", "rc-week");
+    block.appendChild(reportEl("div", "rc-sec",
+      "MEASURED RATES — EOS ROYALTIES"));
+    rates.forEach(r => {
+      if (!r || r.rate === null || r.rate === undefined) {
+        block.appendChild(reportEl("div", "rc-line",
+          (r ? r.store : "") + " — no counting plays yet"));
+      } else {
+        block.appendChild(reportEl("div", "rc-line",
+          r.store + " — $" + Number(r.rate).toFixed(6) +
+          " per play · " + countNum(r.plays) + " plays · " +
+          countMoney(r.earnings) + " counted"));
+      }
+    });
+    list.appendChild(block);
+  }
+}
+
+async function loadMonthlyCount() {
+  const line = document.getElementById("countLine");
+  try {
+    const doc = await monthlyCountCall();
+    renderMonthlyCount(doc);
+    if (line) { line.textContent = ""; line.className = "cmd-line"; }
+  } catch (e) {
+    if (line) {
+      line.textContent = "THE COUNT COULD NOT BE LOADED — " +
+        (e.code || e.message || e);
+      line.className = "cmd-line bad";
+    }
+  }
+}
+
 // --- Subscriptions ----------------------------------------
 // The plans page: EPS Core and EPS Guard, side by side. A
 // CLIENT account sees its own organization's standing — its
@@ -3803,6 +4134,13 @@ document.getElementById("clientsNavBtn").addEventListener("click", () => setView
 document.getElementById("playlistNavBtn").addEventListener("click", () => setView("playlists"));
 document.getElementById("reportsNavBtn").addEventListener("click", () => setView("reports"));
 document.getElementById("subsNavBtn").addEventListener("click", () => setView("subscriptions"));
+document.getElementById("countNavBtn").addEventListener("click", () => setView("count"));
+// THE COUNT's name stands in one constant (COUNT_NAME, in
+// the COUNT section above): the menu item and the page
+// title both take their words from it, so a rename is a
+// one-line change.
+document.getElementById("countNavBtn").textContent = COUNT_NAME;
+document.getElementById("countHead").textContent = COUNT_NAME;
 document.getElementById("reportAlert").addEventListener("click", () => setView("reports"));
 
 // Download the app (Step 9 Part 1, Anthony's design, October 29,
