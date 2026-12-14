@@ -303,6 +303,31 @@
     text-align: center; font-size: 13.5px; line-height: 1.45;
     color: var(--secondary); margin: 6px auto 14px; max-width: 420px;
   }
+  /* The Count: everything below the dial stands in real
+     tables — labeled columns, one row per entry, numbers
+     right-aligned in their own columns (the EOS Royalties
+     table discipline, Anthony's direction, December 13,
+     2026). No dot-joined figure lines on this page. */
+  .count-table {
+    width: 100%; border-collapse: collapse; margin: 6px 0 4px;
+    font-size: 13.5px;
+  }
+  .count-table th {
+    color: var(--gold); font-size: 11.5px; font-weight: 700;
+    letter-spacing: .08em; text-align: left; white-space: nowrap;
+    padding: 4px 10px 5px 0; border-bottom: 1px solid var(--gold);
+  }
+  .count-table td {
+    color: var(--text); padding: 6px 10px 6px 0; vertical-align: top;
+    border-bottom: 1px solid var(--outline);
+  }
+  .count-table tbody tr:last-child td { border-bottom: none; }
+  .count-table .num {
+    text-align: right; font-variant-numeric: tabular-nums;
+    white-space: nowrap; padding-right: 0;
+  }
+  .count-table th.num { text-align: right; padding-right: 0; }
+  .count-table .basis { color: var(--secondary); font-size: 12.5px; }
   /* Subscriptions page: the two plans side by side (stacked
      on a narrow screen), in the page's own card dress — the
      standing plan carries the gold edge, the other the quiet
@@ -535,7 +560,7 @@
             <button id="clientsNavBtn" class="menu-item" hidden>Clients</button>
             <button id="reportsNavBtn" class="menu-item" hidden>Fleet Report</button>
             <button id="subsNavBtn" class="menu-item">Subscriptions</button>
-            <button id="countNavBtn" class="menu-item">THE COUNT</button>
+            <button id="countNavBtn" class="menu-item">The Count</button>
             <button id="wizardBtn" class="menu-item" hidden>The Wizard</button>
             <button id="rainBtn" class="menu-item">Gold Rush</button>
             <button id="downloadBtn" class="menu-item">Download the app</button>
@@ -593,7 +618,7 @@
       <div id="subPlans"></div>
     </div>
     <div id="countView" hidden>
-      <div class="view-head" id="countHead">THE COUNT</div>
+      <div class="view-head" id="countHead">The Count</div>
       <div id="countCtl" class="report-ctl">
         <div id="countDial"></div>
         <div id="countList"></div>
@@ -3303,7 +3328,7 @@ async function loadFleetReports() {
 // combined estimate toward last month's final combined
 // estimate — or, while no earlier month stands, with the
 // share of the current month gone by.
-const COUNT_NAME = "THE COUNT";
+const COUNT_NAME = "The Count";
 // Anthony's settled working average for a YouTube ad
 // (December 12, 2026) — the ads estimate's basis, named
 // as a working average on the page. The streams estimate
@@ -3334,12 +3359,6 @@ async function monthlyCountCall() {
 
 function countNum(x) {
   return Math.round(Number(x) || 0).toLocaleString("en-US");
-}
-
-function countHours(seconds) {
-  const h = (Number(seconds) || 0) / 3600;
-  return (Math.round(h * 10) / 10).toLocaleString("en-US") +
-    (Math.round(h * 10) / 10 === 1 ? " hour" : " hours");
 }
 
 function countMoney(x) {
@@ -3388,11 +3407,46 @@ function countEstimate(month, rates) {
   };
 }
 
-function countChangeLine(value, prevValue) {
-  if (prevValue === null || prevValue === undefined) return "";
+function countChangeCell(value, prevValue) {
+  if (prevValue === null || prevValue === undefined) return "—";
   const diff = (Number(value) || 0) - (Number(prevValue) || 0);
-  const sign = diff > 0 ? "+" : (diff < 0 ? "−" : "+");
-  return " (" + sign + countNum(Math.abs(diff)) + ")";
+  const sign = diff < 0 ? "−" : "+";
+  return sign + countNum(Math.abs(diff));
+}
+
+function countHoursNum(seconds) {
+  const h = (Number(seconds) || 0) / 3600;
+  return (Math.round(h * 10) / 10).toLocaleString("en-US");
+}
+
+// A real table in the page's table discipline: labeled
+// column headers on top, one row per entry, numbers
+// right-aligned in their own columns — every value read
+// under its own label, left to right. headers is a list
+// of { label, num }; rows a list of cell lists, each cell
+// a plain string or { text, cls }.
+function countTable(headers, rows) {
+  const table = reportEl("table", "count-table");
+  const thead = reportEl("thead");
+  const hrow = reportEl("tr");
+  headers.forEach(h => {
+    hrow.appendChild(reportEl("th", h.num ? "num" : null, h.label));
+  });
+  thead.appendChild(hrow);
+  table.appendChild(thead);
+  const tbody = reportEl("tbody");
+  rows.forEach(cells => {
+    const tr = reportEl("tr");
+    cells.forEach((c, i) => {
+      const cell = (c && typeof c === "object") ? c : { text: c };
+      const cls = [(headers[i] && headers[i].num) ? "num" : "",
+        cell.cls || ""].join(" ").trim();
+      tr.appendChild(reportEl("td", cls || null, cell.text));
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  return table;
 }
 
 function renderCountDial(months, rates) {
@@ -3476,43 +3530,68 @@ function renderCountMonth(month, prev, rates, open) {
     (isCurrent ? " — current month" : "")));
   const est = countEstimate(month, rates);
 
-  wrap.appendChild(reportEl("div", "rc-sec", "ADS — Y"));
-  wrap.appendChild(reportEl("div", "rc-line",
-    countNum(month.ads) + " ads" +
-    countChangeLine(month.ads, prev ? prev.ads : null)));
-  wrap.appendChild(reportEl("div", "rc-line",
-    countHours(month.youtube_seconds) + " on YouTube"));
+  // The month itself, as a table: one row per source,
+  // every figure under its own labeled column. The
+  // ESTIMATED and BASIS columns stand on the owner's page
+  // alone — est is null on a client's answer, so a client
+  // page shows counts and nothing else.
+  const headers = [
+    { label: "SOURCE" },
+    { label: "COUNT", num: true },
+    { label: "CHANGE", num: true },
+    { label: "HOURS", num: true },
+  ];
   if (est) {
-    wrap.appendChild(reportEl("div", "rc-line",
-      "≈ " + countMoney(est.adsEst) + " estimated — at the " +
-      countRateLabel(COUNT_ADS_WORKING_AVERAGE) +
-      " working average per ad"));
+    headers.push({ label: "ESTIMATED", num: true });
+    headers.push({ label: "BASIS" });
   }
-
-  wrap.appendChild(reportEl("div", "rc-sec", "STREAMS — A"));
-  wrap.appendChild(reportEl("div", "rc-line",
-    countNum(month.streams) + " streams" +
-    countChangeLine(month.streams, prev ? prev.streams : null)));
-  wrap.appendChild(reportEl("div", "rc-line",
-    countHours(month.apple_seconds) + " on Apple"));
-  if (est && est.appleRate) {
-    wrap.appendChild(reportEl("div", "rc-line",
-      "≈ " + countMoney(est.streamsEst) + " estimated — at " +
-      countRateLabel(est.appleRate.rate) + " per play, measured from " +
-      countNum(est.appleRate.plays) +
-      " Apple Music plays in EOS Royalties"));
+  const adsRow = [
+    "Ads — YouTube",
+    { text: countNum(month.ads) },
+    { text: countChangeCell(month.ads, prev ? prev.ads : null) },
+    { text: countHoursNum(month.youtube_seconds) },
+  ];
+  const streamsRow = [
+    "Streams — Apple",
+    { text: countNum(month.streams) },
+    { text: countChangeCell(month.streams,
+      prev ? prev.streams : null) },
+    { text: countHoursNum(month.apple_seconds) },
+  ];
+  if (est) {
+    adsRow.push({ text: "≈ " + countMoney(est.adsEst) });
+    adsRow.push({ cls: "basis",
+      text: countRateLabel(COUNT_ADS_WORKING_AVERAGE) +
+        " working average per ad" });
+    streamsRow.push({ text: est.appleRate
+      ? "≈ " + countMoney(est.streamsEst) : "—" });
+    streamsRow.push({ cls: "basis",
+      text: est.appleRate
+        ? countRateLabel(est.appleRate.rate) +
+          " per play, measured from " + countNum(est.appleRate.plays) +
+          " Apple Music plays in EOS Royalties"
+        : "no measured Apple Music rate yet" });
   }
+  wrap.appendChild(countTable(headers, [adsRow, streamsRow]));
 
   wrap.appendChild(reportEl("div", "rc-sec", "BY PHONE"));
   const units = Array.isArray(month.units) ? month.units : [];
   if (!units.length) {
     wrap.appendChild(reportEl("div", "rc-line", "No phones on record."));
   } else {
-    units.forEach(u => {
-      wrap.appendChild(reportEl("div", "rc-line",
-        (u.label || "—") + " — " + countNum(u.ads) + " ads · " +
-        countNum(u.streams) + " streams"));
-    });
+    wrap.appendChild(countTable([
+      { label: "PHONE" },
+      { label: "ADS", num: true },
+      { label: "YOUTUBE HOURS", num: true },
+      { label: "STREAMS", num: true },
+      { label: "APPLE HOURS", num: true },
+    ], units.map(u => [
+      u.label || "—",
+      { text: countNum(u.ads) },
+      { text: countHoursNum(u.youtube_seconds) },
+      { text: countNum(u.streams) },
+      { text: countHoursNum(u.apple_seconds) },
+    ])));
   }
   return wrap;
 }
@@ -3537,17 +3616,27 @@ function renderMonthlyCount(doc) {
     const block = reportEl("div", "rc-week");
     block.appendChild(reportEl("div", "rc-sec",
       "MEASURED RATES — EOS ROYALTIES"));
-    rates.forEach(r => {
+    block.appendChild(countTable([
+      { label: "SOURCE" },
+      { label: "RATE PER PLAY", num: true },
+      { label: "PLAYS", num: true },
+      { label: "EARNINGS", num: true },
+    ], rates.map(r => {
       if (!r || r.rate === null || r.rate === undefined) {
-        block.appendChild(reportEl("div", "rc-line",
-          (r ? r.store : "") + " — no counting plays yet"));
-      } else {
-        block.appendChild(reportEl("div", "rc-line",
-          r.store + " — $" + Number(r.rate).toFixed(6) +
-          " per play · " + countNum(r.plays) + " plays · " +
-          countMoney(r.earnings) + " counted"));
+        return [
+          (r && r.store) || "—",
+          { text: "—" },
+          { text: countNum(r ? r.plays : 0) },
+          { text: countMoney(r ? r.earnings : 0) },
+        ];
       }
-    });
+      return [
+        r.store,
+        { text: "$" + Number(r.rate).toFixed(6) },
+        { text: countNum(r.plays) },
+        { text: countMoney(r.earnings) },
+      ];
+    })));
     list.appendChild(block);
   }
 }
@@ -3560,7 +3649,7 @@ async function loadMonthlyCount() {
     if (line) { line.textContent = ""; line.className = "cmd-line"; }
   } catch (e) {
     if (line) {
-      line.textContent = "THE COUNT COULD NOT BE LOADED — " +
+      line.textContent = COUNT_NAME + " could not be loaded — " +
         (e.code || e.message || e);
       line.className = "cmd-line bad";
     }
