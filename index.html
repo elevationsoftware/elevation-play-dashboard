@@ -235,34 +235,6 @@
   }
   .support-ctl .sc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .support-ctl .sc-actions .ctl-btn { margin-top: 0; }
-  /* Client notice board (December 13, 2026): the notices
-     Elevation posts when a client's fleet needs the client's
-     own hands — see the script at clientNoticesCall. It
-     stands at the very top of the fleet view in the notice
-     control's dress (the same gold edge and head voice), and
-     it renders ONLY on a client account, and only while its
-     own open notices stand, each with its Acknowledge
-     button. The owner account never renders it — client
-     notices are the client's information, not the owner's
-     (Anthony's direction, December 14, 2026). With no open
-     notices the section stays hidden entirely. */
-  .client-notices {
-    background: var(--bg); border: 1px solid var(--gold);
-    border-radius: 10px; padding: 14px 18px; margin-bottom: 18px;
-  }
-  .client-notices .cn-head {
-    color: var(--gold); font-size: 13px; font-weight: 700;
-    letter-spacing: .08em; margin-bottom: 6px;
-  }
-  .client-notices .cn-item { margin-top: 12px; }
-  .client-notices .cn-item:first-of-type { margin-top: 4px; }
-  .client-notices .cn-meta {
-    color: var(--gold); font-size: 12px; font-weight: 700;
-    letter-spacing: .08em;
-  }
-  .client-notices .cn-msg { font-size: 14.5px; line-height: 1.5; margin-top: 3px; }
-  .client-notices .cn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .client-notices .cn-actions .ctl-btn { margin-top: 0; }
   /* Fleet report (November 13, 2026; moved to its own page
      November 21, 2026, Anthony's direction): the Specialist's
      weekly report — see the script at fleetReportsCall. It
@@ -672,11 +644,6 @@
       </div>
     </div>
     <div id="fleetView">
-      <div id="clientNotices" class="client-notices" hidden>
-        <div class="cn-head" id="clientNoticesHead">NOTICES FROM ELEVATION SOFTWARE</div>
-        <div id="clientNoticesList"></div>
-        <div id="clientNoticesLine" class="cmd-line"></div>
-      </div>
       <div id="supportCtl" class="support-ctl" hidden>
         <div class="sc-head">CONTACT SUPPORT</div>
         <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
@@ -2435,16 +2402,6 @@ async function loadFleet(user) {
   // the gate never moved.
   const supportCtl = document.getElementById("supportCtl");
   if (supportCtl) supportCtl.hidden = seesRoot;
-  // The CLIENT NOTICE BOARD loads with the fleet on CLIENT
-  // accounts only: the door behind it (eps-client-notices-view)
-  // scopes the answer inside the database to the caller's own
-  // organization's open notices, and the section renders only
-  // while notices stand. The OWNER never loads it and never
-  // sees it — client notices are the client's information,
-  // not the owner's (Anthony's direction, December 14, 2026).
-  // A failed read leaves the section hidden, never a
-  // fabricated notice.
-  if (!seesRoot) loadClientNotices();
   // The FLEET REPORT page stands on every account
   // (December 14, 2026, Anthony's direction): its menu
   // item and its page render for a client account exactly
@@ -3998,113 +3955,6 @@ document.getElementById("supportSendBtn").addEventListener("click", async () => 
     if (btn) btn.disabled = false;
   }
 });
-
-// --- Client notice board ----------------------------------
-// The notices Elevation posts when a client's fleet needs
-// the client's own hands (December 13, 2026): they stand at
-// the top of the fleet view until acknowledged. The body
-// carries ONLY the action (and, for an acknowledgement, the
-// notice's id): no organization, no account —
-// eps-client-notices-view derives the caller from the
-// signed-in session inside the database and scopes the
-// answer there: a client sees its own organization's open
-// notices alone and acknowledges them here; the owner sees
-// every organization's, read-only (no button renders, and
-// the door refuses an owner acknowledgement besides).
-
-async function clientNoticesCall(action, noticeId) {
-  const { data: { session } } = await client.auth.getSession();
-  if (!session) throw new Error("no session");
-  const body = { action };
-  if (noticeId) body.notice_id = noticeId;
-  const resp = await fetch(cfg.url + "/functions/v1/eps-client-notices-view", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "apikey": cfg.anonKey,
-      "Authorization": "Bearer " + session.access_token,
-    },
-    body: JSON.stringify(body),
-  });
-  const payload = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    const err = new Error(payload.code || ("HTTP " + resp.status));
-    err.code = payload.code || null;
-    throw err;
-  }
-  return payload;
-}
-
-function clientNoticesSetLine(text, bad) {
-  const line = document.getElementById("clientNoticesLine");
-  if (!line) return;
-  line.textContent = text || "";
-  line.className = "cmd-line" + (bad ? " bad" : "");
-}
-
-const CLIENT_NOTICE_KIND_HEADS = {
-  escalation: "NEEDS YOUR ATTENTION",
-  battery: "BATTERY",
-  info: "FOR YOUR INFORMATION",
-};
-
-function renderClientNotices(board) {
-  const section = document.getElementById("clientNotices");
-  const list = document.getElementById("clientNoticesList");
-  const head = document.getElementById("clientNoticesHead");
-  if (!section || !list) return;
-  const notices = (board && board.notices) || [];
-  if (!notices.length) { section.hidden = true; return; }
-  // The owner's dashboard carries no client notices at all
-  // (Anthony's direction, December 14, 2026): an owner-scoped
-  // answer renders nothing, whatever it holds.
-  if (board.scope === "owner") { section.hidden = true; return; }
-  const isOwner = false;
-  if (head) {
-    head.textContent = isOwner
-      ? "CLIENT NOTICES — OPEN"
-      : "NOTICES FROM ELEVATION SOFTWARE";
-  }
-  list.innerHTML = notices.map(n => {
-    const meta = [
-      CLIENT_NOTICE_KIND_HEADS[n.kind] || "NOTICE",
-      n.unit_label ? "UNIT " + n.unit_label : null,
-      isOwner ? orgInitials(n.organization_name) : null,
-      when(n.created_at),
-    ].filter(Boolean).join(" · ");
-    const ack = isOwner ? "" :
-      '<div class="cn-actions"><button type="button" class="ctl-btn primary" ' +
-      'data-notice-ack="' + esc(n.notice_id) + '">ACKNOWLEDGE</button></div>';
-    return '<div class="cn-item"><div class="cn-meta">' + esc(meta) + "</div>" +
-      '<div class="cn-msg">' + esc(n.message) + "</div>" + ack + "</div>";
-  }).join("");
-  list.querySelectorAll("[data-notice-ack]").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      const noticeId = btn.getAttribute("data-notice-ack");
-      btn.disabled = true;
-      clientNoticesSetLine("ACKNOWLEDGING…");
-      try {
-        await clientNoticesCall("ack", noticeId);
-        clientNoticesSetLine("");
-        await loadClientNotices();
-      } catch (e) {
-        clientNoticesSetLine("ACKNOWLEDGE FAILED — " + (e.code || e.message || e), true);
-        btn.disabled = false;
-      }
-    });
-  });
-  section.hidden = false;
-}
-
-async function loadClientNotices() {
-  try {
-    const board = await clientNoticesCall("list");
-    renderClientNotices(board);
-  } catch (e) {
-    const section = document.getElementById("clientNotices");
-    if (section) section.hidden = true;
-  }
-}
 
 async function enterDashboard(user) {
   hide("signin");
