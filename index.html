@@ -240,12 +240,12 @@
      own hands — see the script at clientNoticesCall. It
      stands at the very top of the fleet view in the notice
      control's dress (the same gold edge and head voice), and
-     it renders ONLY while open notices stand: on a client
-     account, its own notices, each with its Acknowledge
-     button; on the owner account, every company's open
-     notices read-only (the door behind it refuses an owner
-     acknowledgement inside the database besides). With no
-     open notices the section stays hidden entirely. */
+     it renders ONLY on a client account, and only while its
+     own open notices stand, each with its Acknowledge
+     button. The owner account never renders it — client
+     notices are the client's information, not the owner's
+     (Anthony's direction, December 14, 2026). With no open
+     notices the section stays hidden entirely. */
   .client-notices {
     background: var(--bg); border: 1px solid var(--gold);
     border-radius: 10px; padding: 14px 18px; margin-bottom: 18px;
@@ -2435,14 +2435,16 @@ async function loadFleet(user) {
   // the gate never moved.
   const supportCtl = document.getElementById("supportCtl");
   if (supportCtl) supportCtl.hidden = seesRoot;
-  // The CLIENT NOTICE BOARD loads with the fleet, on every
-  // account: the door behind it (eps-client-notices-view)
-  // scopes the answer inside the database — a client caller
-  // its own organization's open notices, the owner every
-  // organization's, read-only — and the section renders
-  // only while notices stand. A failed read leaves the
-  // section hidden, never a fabricated notice.
-  loadClientNotices();
+  // The CLIENT NOTICE BOARD loads with the fleet on CLIENT
+  // accounts only: the door behind it (eps-client-notices-view)
+  // scopes the answer inside the database to the caller's own
+  // organization's open notices, and the section renders only
+  // while notices stand. The OWNER never loads it and never
+  // sees it — client notices are the client's information,
+  // not the owner's (Anthony's direction, December 14, 2026).
+  // A failed read leaves the section hidden, never a
+  // fabricated notice.
+  if (!seesRoot) loadClientNotices();
   // The FLEET REPORT page stands on every account
   // (December 14, 2026, Anthony's direction): its menu
   // item and its page render for a client account exactly
@@ -4053,7 +4055,11 @@ function renderClientNotices(board) {
   if (!section || !list) return;
   const notices = (board && board.notices) || [];
   if (!notices.length) { section.hidden = true; return; }
-  const isOwner = board.scope === "owner";
+  // The owner's dashboard carries no client notices at all
+  // (Anthony's direction, December 14, 2026): an owner-scoped
+  // answer renders nothing, whatever it holds.
+  if (board.scope === "owner") { section.hidden = true; return; }
+  const isOwner = false;
   if (head) {
     head.textContent = isOwner
       ? "CLIENT NOTICES — OPEN"
