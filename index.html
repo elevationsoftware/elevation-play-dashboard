@@ -272,10 +272,10 @@
   .report-ctl .rc-empty { font-size: 13.5px; line-height: 1.45; }
   .report-alert-btn {
     display: block; width: 100%; text-align: left; cursor: pointer;
-    background: var(--surface); border: 1px solid var(--gold);
-    border-radius: 10px; padding: 14px 18px; margin-bottom: 18px;
-    color: var(--text); font-size: 14.5px; font-weight: 600;
-    font-family: inherit; animation: rise 0.6s ease-out both;
+    background: none; border: none; padding: 2px 2px 10px;
+    margin-bottom: 8px;
+    color: var(--gold); font-size: 13.5px; font-weight: 700;
+    letter-spacing: .04em; font-family: inherit;
   }
   /* THE COUNT: the gold dial at the page's head — a ring
      that fills with gold (--gold is #C8A86A, the house
@@ -643,16 +643,8 @@
         </div>
       </div>
     </div>
+    <div id="fleetErr" class="err"></div>
     <div id="fleetView">
-      <div id="supportCtl" class="support-ctl" hidden>
-        <div class="sc-head">CONTACT SUPPORT</div>
-        <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
-        <textarea id="supportText" maxlength="4000" rows="5" placeholder="Describe the problem" aria-label="Support message"></textarea>
-        <div class="sc-actions">
-          <button id="supportSendBtn" type="button" class="ctl-btn primary">SUBMIT</button>
-        </div>
-        <div id="supportLine" class="cmd-line"></div>
-      </div>
       <div id="alerts" class="alerts" hidden></div>
       <div id="noticeCtl" class="notice-ctl" hidden>
         <div class="nc-head">UPDATE NOTICE</div>
@@ -690,6 +682,15 @@
     <div id="subscriptionsView" hidden>
       <div class="view-head">SUBSCRIPTIONS</div>
       <div id="subPlans"></div>
+      <div id="supportCtl" class="support-ctl" hidden>
+        <div class="sc-head">CONTACT SUPPORT</div>
+        <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
+        <textarea id="supportText" maxlength="4000" rows="5" placeholder="Describe the problem" aria-label="Support message"></textarea>
+        <div class="sc-actions">
+          <button id="supportSendBtn" type="button" class="ctl-btn primary">SUBMIT</button>
+        </div>
+        <div id="supportLine" class="cmd-line"></div>
+      </div>
     </div>
     <div id="countView" hidden>
       <div class="view-head" id="countHead">The Count</div>
@@ -700,7 +701,6 @@
         <div id="countLine" class="cmd-line"></div>
       </div>
     </div>
-    <div id="fleetErr" class="err"></div>
   </div>
 </div>
 
@@ -2395,13 +2395,22 @@ async function loadFleet(user) {
   if (noticeCtl) noticeCtl.hidden = !seesRoot;
   // The SUPPORT section is that gate's exact inverse: it
   // renders on client accounts only (an account that sees
-  // no root organization), at the same top of the fleet
-  // view. The owner never sees it — and eps-support's own
-  // identity definer refuses an owner-side caller inside
-  // the database besides, so the section is a convenience;
-  // the gate never moved.
+  // no root organization), standing on the Subscriptions
+  // page — it stood at the top of the fleet view until the
+  // client-side sweep (December 14, 2026) moved it off the
+  // fleet's page, whose one job is the fleet. The owner
+  // never sees it — and eps-support's own identity definer
+  // refuses an owner-side caller inside the database
+  // besides, so the section is a convenience; the gate
+  // never moved.
   const supportCtl = document.getElementById("supportCtl");
   if (supportCtl) supportCtl.hidden = seesRoot;
+  // The fleet SEARCH stands for the owner's multi-company
+  // fleet; a client account has the one company card and
+  // nothing to search, so the field never renders for it
+  // (client-side sweep, December 14, 2026).
+  const fleetSearchEl = document.getElementById("fleetSearch");
+  if (fleetSearchEl) fleetSearchEl.hidden = !seesRoot;
   // The FLEET REPORT page stands on every account
   // (December 14, 2026, Anthony's direction): its menu
   // item and its page render for a client account exactly
@@ -2496,8 +2505,12 @@ async function loadFleet(user) {
       // while the triple stands and gone when it clears.
       const df = dispatchFailureLabel(rt);
       const batt = batteryText(rt);
-      const ads = adsText(rt);
-      const streams = streamsText(rt);
+      // The ads/streams today lines are the owner's glance
+      // figures; on a client account the unit row carries
+      // fleet state only — the counts live on The Count
+      // (client-side sweep, December 14, 2026).
+      const ads = seesRoot ? adsText(rt) : null;
+      const streams = seesRoot ? streamsText(rt) : null;
       const sess = sessionMarkerText(rt);
       const statusHtml = esc(st.word) +
         (st.entry ? "<div class='sub-line'>" + esc(st.entry) + "</div>" : "") +
@@ -2774,9 +2787,6 @@ async function loadFleet(user) {
             ? "<div class='ub-line'>CURRENT VERSION: " +
               esc(currentReleaseName) + "</div>"
             : "") +
-          (currentReleaseNotes
-            ? "<div class='ub-line'>" + esc(currentReleaseNotes) + "</div>"
-            : "") +
           "<div class='ub-line'>ONE OR MORE PHONES IN THIS FLEET ARE NOT ON THE CURRENT VERSION. THIS NOTICE CLEARS WHEN EVERY PHONE IS CURRENT.</div>" +
           // The client's own next step, in plain words
           // (December 14, 2026, Anthony's direction): it
@@ -2801,12 +2811,22 @@ async function loadFleet(user) {
       "</button>" +
       "<div class='org-body' id='orgbody-" + esc(org.id) + "'" +
         (expanded ? "" : " hidden") + ">" +
-      "<div class='orgkind'>" + (org.is_root_authority ? "Owner" : "Client") +
-        " · Account: " + esc(accountState) +
-        " · Billing: " + billing +
-        (noticesFailed ? " · Unsent notices: unknown"
-          : (noticeCount[org.id] ? " · Unsent notices: " + noticeCount[org.id] : "")) +
-      "</div>" +
+      // The kind line: the owner reads the full line. A
+      // client account reads nothing here while its account
+      // stands active — billing lives on Subscriptions, and
+      // unsent notices are Elevation's machinery, not the
+      // client's (client-side sweep, December 14, 2026). A
+      // non-active state still names itself.
+      (seesRoot
+        ? "<div class='orgkind'>" + (org.is_root_authority ? "Owner" : "Client") +
+          " · Account: " + esc(accountState) +
+          " · Billing: " + billing +
+          (noticesFailed ? " · Unsent notices: unknown"
+            : (noticeCount[org.id] ? " · Unsent notices: " + noticeCount[org.id] : "")) +
+          "</div>"
+        : (accountState !== "active"
+          ? "<div class='orgkind'>Account: " + esc(accountState) + "</div>"
+          : "")) +
       usageHtml +
       "<div class='org-actions'><button type='button' class='ctl-btn' data-refresh-fleet>REFRESH</button>" +
         // REFRESH moved here (Exchange LXXXI, Anthony,
@@ -3380,14 +3400,21 @@ function renderReportWeek(row, open) {
         " streams (over " + num(streamsSec.full_weeks) + " full weeks)."));
     }
   }
-  [["NEEDED YOUR HANDS", rep.needed_hands, "Nothing needed your hands this week."],
-   ["WATCH ITEMS", rep.watch_items, "No watch items."],
-   ["CHANGES THIS WEEK", rep.changes, "No changes recorded."],
-  ].forEach(([secHead, lines, empty]) => {
+  // A section stands only while it has lines; a week with
+  // none of the three carries one quiet line instead of
+  // three standing empty sections (client-side sweep,
+  // December 14, 2026).
+  const tailSecs = [["NEEDED YOUR HANDS", rep.needed_hands],
+   ["WATCH ITEMS", rep.watch_items],
+   ["CHANGES THIS WEEK", rep.changes],
+  ].filter(([, lines]) => Array.isArray(lines) && lines.length);
+  if (!tailSecs.length) {
+    wrap.appendChild(reportEl("div", "rc-line",
+      "No hands needed, no watch items, no changes this week."));
+  }
+  tailSecs.forEach(([secHead, lines]) => {
     wrap.appendChild(reportEl("div", "rc-sec", secHead));
-    const arr = Array.isArray(lines) ? lines : [];
-    if (!arr.length) wrap.appendChild(reportEl("div", "rc-line", empty));
-    arr.forEach(t => wrap.appendChild(reportEl("div", "rc-line", String(t))));
+    lines.forEach(t => wrap.appendChild(reportEl("div", "rc-line", String(t))));
   });
   return wrap;
 }
@@ -3844,7 +3871,7 @@ const SUBSCRIPTION_PLANS = [
       "A phone that stops, never starts, or misses a shuffle gets restarted or moved to the next session on its own",
       "Battery warnings caught before a phone dies",
       "You're only contacted when it's something the Watchman can't fix — internet out, or a phone locked",
-      "A weekly fleet report posted to your board",
+      "A weekly fleet report on your dashboard",
       "Nothing to install or set up on your end",
     ],
   },
@@ -3874,9 +3901,15 @@ function renderSubscriptions(orgs, seesRoot) {
       '<div class="sub-name">' + esc(plan.name) +
       (isCurrent ? '<span class="badge">CURRENT PLAN</span>' : "") + "</div>" +
       '<div class="sub-price">' + esc(plan.price) + "</div>" +
-      '<ul class="sub-list">' +
-      plan.bullets.map(b => "<li>" + esc(b) + "</li>").join("") +
-      "</ul>";
+      // The standing plan's card carries its standing and
+      // its price — not the sales list he already bought;
+      // the offer's card below keeps its list, where the
+      // comparison belongs (client-side sweep, December
+      // 14, 2026).
+      (isCurrent ? "" :
+        '<ul class="sub-list">' +
+        plan.bullets.map(b => "<li>" + esc(b) + "</li>").join("") +
+        "</ul>");
     if (!isCurrent) {
       if (seesRoot) {
         // The mirror's control: rendered, never an anchor.
@@ -3894,7 +3927,9 @@ function renderSubscriptions(orgs, seesRoot) {
 
 // --- Client support (client-side) -------------------------
 // The client's own door to Elevation support (November 13,
-// 2026): the section above stands on client accounts only
+// 2026): the section stands on client accounts only, on
+// the Subscriptions page (moved off the fleet view's head
+// by the client-side sweep, December 14, 2026)
 // (loadFleet's inverse gate — the owner never sees it). The
 // body carries ONLY the client's words: no organization, no
 // account, no address — eps-support derives all of it from
