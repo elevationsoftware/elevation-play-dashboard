@@ -401,6 +401,9 @@
     .count-scroll .count-table.count-wide-rates {
       min-width: 600px;
     }
+    .count-scroll .count-table.count-wide-artists {
+      min-width: 600px;
+    }
   }
   /* Subscriptions page: the two plans side by side (stacked
      on a narrow screen), in the page's own card dress — the
@@ -1202,6 +1205,193 @@ async function removePlaylist(btn) {
     setPlLine(orgId, fresh ? "REMOVED" : "REMOVED — RELOAD TO SEE THE POOL", false);
   } catch (e) {
     setPlLine(orgId, "COULD NOT REMOVE — PLEASE TRY AGAIN", true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "REMOVE";
+  }
+}
+
+// Stream artists (EPS 1.0.29) — the catalog-scoped stream
+// counting's operator surface, standing in the same company
+// box on the Playlist Management page as the playlist
+// section above, in the same furniture. The list lives in
+// the back end (eps.stream_artists); this section renders
+// the company's ACTIVE entries from the account's scoped
+// table read, and its writes are the definers over the Data
+// API with the signed-in session: eps.add_stream_artist
+// (a name, nothing else) and eps.retire_stream_artist.
+// Neither definer takes an actor: authorization resolves
+// from this page's verified session inside the definer.
+// Coded refusals render as plain lines on the section's own
+// status line; after any successful change the section
+// re-reads that company's entries — the table is the truth,
+// never the form. REMOVE confirms inline, exactly like the
+// playlist section's. Phones receive changes at their next
+// check-in; nothing here pretends otherwise.
+//
+// The root account's section is READ-ONLY (its list is
+// synced from the Royalties catalog): streamArtistsReadOnly
+// carries loadFleet's seesRoot — the same root signal the
+// rest of the page gates on — and while it stands, no add
+// box and no retire controls render at all.
+//
+// FAIL SOFT, by design: the back end for this section lands
+// after this page. loadFleet reads the table in its own
+// quiet read; if that read fails, streamArtistsLoaded stays
+// false and the section renders NOTHING — no error text, no
+// broken furniture — and the rest of the page is untouched.
+const streamArtistOf = {};  // org id -> active entries [{id, name}] in name order
+const saRemoveTimers = {};  // entry id -> the confirm state's revert timer
+let streamArtistsLoaded = false;
+let streamArtistsReadOnly = false;
+
+function setSaLine(orgId, text, isErr) {
+  const el = document.getElementById("sa-line-" + orgId);
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("bad", !!isErr);
+}
+
+// The artist writes' coded refusals, in plain words.
+function streamArtistErrorLine(code) {
+  if (code === "P0523") return "NOT PERMITTED FOR THIS ACCOUNT";
+  if (code === "P0524") return "ENTER AN ARTIST NAME FIRST";
+  if (code === "P0525") return "That name is already on your list.";
+  return "COULD NOT SAVE — PLEASE TRY AGAIN";
+}
+
+function artistsHtml(orgId) {
+  const entries = streamArtistOf[orgId] || [];
+  const lines = entries.map(e =>
+    "<div class='pl-row'><span class='pl-name'>" + esc(e.name) + "</span>" +
+    (streamArtistsReadOnly ? "" :
+      "<button type='button' class='ctl-btn quiet small' data-saremove='" +
+      esc(e.id) + "' data-org='" + esc(orgId) + "'>REMOVE</button>") +
+    "</div>"
+  ).join("");
+  if (streamArtistsReadOnly) {
+    return "<div class='pl'><div class='pl-head'>YOUR ARTISTS</div>" +
+      "<div class='pl-note'>From your Royalties catalog — kept in step automatically.</div>" +
+      lines + "</div>";
+  }
+  return "<div class='pl'><div class='pl-head'>YOUR ARTISTS</div>" +
+    "<div class='pl-note'>The watch counts a stream only when the playing artist matches a name on this list. Add every spelling your music is released under.</div>" +
+    lines +
+    "<div class='pl-form'>" +
+    "<input id='sa-name-" + esc(orgId) + "' type='text' " +
+      "placeholder='ARTIST NAME' aria-label='Artist name'>" +
+    "<button type='button' class='ctl-btn' data-saadd='1' " +
+      "data-org='" + esc(orgId) + "'>ADD</button></div>" +
+    "<div class='cmd-line' id='sa-line-" + esc(orgId) + "'></div></div>";
+}
+
+// (Re)bind one company's artist section: its buttons are
+// rebuilt with the section, so binding is per render. The
+// section lives in the company's box on the playlist page,
+// under its playlist section.
+function bindArtists(orgId) {
+  const body = document.getElementById("artsec-" + orgId);
+  if (!body) return;
+  body.querySelectorAll("[data-saadd]").forEach(btn => {
+    btn.addEventListener("click", () => addArtist(btn));
+  });
+  body.querySelectorAll("[data-saremove]").forEach(btn => {
+    btn.addEventListener("click", () => removeArtist(btn));
+  });
+}
+
+function renderArtists(orgId) {
+  const hostEl = document.getElementById("artsec-" + orgId);
+  if (!hostEl) return;
+  hostEl.innerHTML = artistsHtml(orgId);
+  bindArtists(orgId);
+}
+
+// Re-read one company's active entries and re-render its
+// section. Answers false when the read failed — the standing
+// presentation stays, and the caller says so plainly.
+async function refreshArtists(orgId) {
+  try {
+    const { data, error } = await eps().from("stream_artists")
+      .select("id, name")
+      .eq("organization_id", orgId).eq("active", true)
+      .order("name");
+    if (error) return false;
+    streamArtistOf[orgId] = data || [];
+    renderArtists(orgId);
+    return true;
+  } catch (e) { return false; }
+}
+
+async function addArtist(btn) {
+  const orgId = btn.dataset.org;
+  if (!actorId) {
+    setSaLine(orgId, "SIGN-IN EXPIRED — RELOAD THE PAGE", true);
+    return;
+  }
+  const field = document.getElementById("sa-name-" + orgId);
+  const name = ((field && field.value) || "").trim();
+  if (!name) {
+    setSaLine(orgId, "ENTER AN ARTIST NAME FIRST", true);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const { data, error } = await eps().rpc("add_stream_artist", {
+      p_organization_id: orgId, p_name: name,
+    });
+    if (error) {
+      setSaLine(orgId, streamArtistErrorLine(error.code), true);
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    const addedName = row && row.name ? String(row.name) : null;
+    const fresh = await refreshArtists(orgId);
+    setSaLine(orgId, !fresh
+      ? "ADDED — RELOAD TO SEE THE LIST"
+      : "ADDED" + (addedName ? " — " + addedName : ""), false);
+  } catch (e) {
+    setSaLine(orgId, "COULD NOT SAVE — PLEASE TRY AGAIN", true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function removeArtist(btn) {
+  const orgId = btn.dataset.org;
+  const entryId = btn.dataset.saremove;
+  if (!actorId) {
+    setSaLine(orgId, "SIGN-IN EXPIRED — RELOAD THE PAGE", true);
+    return;
+  }
+  if (btn.dataset.confirming !== "1") {
+    btn.dataset.confirming = "1";
+    btn.textContent = "CONFIRM REMOVE?";
+    btn.classList.add("confirming");
+    clearTimeout(saRemoveTimers[entryId]);
+    saRemoveTimers[entryId] = setTimeout(() => {
+      btn.dataset.confirming = "";
+      btn.textContent = "REMOVE";
+      btn.classList.remove("confirming");
+    }, 4000);
+    return;
+  }
+  clearTimeout(saRemoveTimers[entryId]);
+  btn.dataset.confirming = "";
+  btn.classList.remove("confirming");
+  btn.disabled = true;
+  try {
+    const { error } = await eps().rpc("retire_stream_artist", {
+      p_entry_id: entryId,
+    });
+    if (error) {
+      setSaLine(orgId, streamArtistErrorLine(error.code), true);
+      return;
+    }
+    const fresh = await refreshArtists(orgId);
+    setSaLine(orgId, fresh ? "REMOVED" : "REMOVED — RELOAD TO SEE THE LIST", false);
+  } catch (e) {
+    setSaLine(orgId, "COULD NOT REMOVE — PLEASE TRY AGAIN", true);
   } finally {
     btn.disabled = false;
     btn.textContent = "REMOVE";
@@ -2384,6 +2574,30 @@ async function loadFleet(user) {
   const seesRoot = fleets.some(o => o.is_root_authority);
   const clientOrgIds = new Set(seesRoot
     ? fleets.filter(o => !o.is_root_authority).map(o => o.id) : []);
+  // Stream artists (1.0.29): the scoped read of the visible
+  // organizations' artist lists, in its own quiet read —
+  // FAIL SOFT by design (the back end lands after this
+  // page): a failed or thrown read leaves streamArtistsLoaded
+  // false and the artist section simply does not render,
+  // with no line in the banner above and nothing else on
+  // the page touched. The root treatment rides this same
+  // seesRoot: an account that sees its root organization
+  // gets the read-only, Royalties-synced section.
+  streamArtistsReadOnly = seesRoot;
+  streamArtistsLoaded = false;
+  Object.keys(streamArtistOf).forEach(k => delete streamArtistOf[k]);
+  try {
+    const saRead = await eps().from("stream_artists")
+      .select("id, organization_id, name")
+      .eq("active", true).order("name");
+    if (!saRead.error) {
+      (saRead.data || []).forEach(r => {
+        (streamArtistOf[r.organization_id] =
+          streamArtistOf[r.organization_id] || []).push(r);
+      });
+      streamArtistsLoaded = true;
+    }
+  } catch (e) { streamArtistsLoaded = false; }
   const clientsNavBtn = document.getElementById("clientsNavBtn");
   if (clientsNavBtn) clientsNavBtn.hidden = clientOrgIds.size === 0;
   // The UPDATE NOTICE control renders on the owner account
@@ -2904,6 +3118,14 @@ async function loadFleet(user) {
           (plExpanded ? "" : " hidden") + ">" +
         "<div id='plsec-" + esc(org.id) + "'>" +
           playlistsHtml(org.id) + "</div>" +
+        // The artist section (1.0.29) stands under the
+        // playlist section in the same box — and only when
+        // its read stood: a failed stream_artists read
+        // renders nothing at all here.
+        (streamArtistsLoaded
+          ? "<div id='artsec-" + esc(org.id) + "'>" +
+              artistsHtml(org.id) + "</div>"
+          : "") +
         "</div>";
       plHost.appendChild(plBox);
     }
@@ -2972,6 +3194,9 @@ async function loadFleet(user) {
     });
   }
   renderedOrgs.forEach(orgId => bindPlaylists(orgId));
+  if (streamArtistsLoaded) {
+    renderedOrgs.forEach(orgId => bindArtists(orgId));
+  }
   // A query still standing in the search field (the operator
   // typed, then the fleet reloaded) re-applies to the fresh
   // cards — filtering and force-expansion alike.
@@ -3762,6 +3987,38 @@ function renderCountMonth(month, prev, rates, open) {
       { text: countNum(u.streams) },
       { text: countHoursNum(u.apple_seconds) },
     ]), "count-wide-phones"));
+  }
+
+  // The per-artist split (1.0.29): the month's streams by
+  // catalog artist, in the same table treatment, standing
+  // under the month's existing tables. The answer's artists
+  // block is either null — no per-artist record stands for
+  // the month (every month before catalog-scoped counting,
+  // whose streams cannot be separated after the fact) — or
+  // { entries, total }: one row per artist on the caller's
+  // own list, active or retired, and the catalog total as
+  // the last row. Estimates stay at the total level above;
+  // no per-artist money is rendered. Identical on the
+  // owner's page and a client's — the function scopes the
+  // block to the caller's own organization.
+  wrap.appendChild(reportEl("div", "rc-sec", "BY ARTIST"));
+  const artistsBlock = (month.artists && typeof month.artists === "object")
+    ? month.artists : null;
+  if (!artistsBlock) {
+    wrap.appendChild(reportEl("div", "rc-line",
+      "No per-artist record for this month."));
+  } else {
+    const artistEntries = Array.isArray(artistsBlock.entries)
+      ? artistsBlock.entries : [];
+    const artistRows = artistEntries.map(e => [
+      (e && e.name) || "—",
+      { text: countNum(e ? e.streams : 0) },
+    ]);
+    artistRows.push(["TOTAL", { text: countNum(artistsBlock.total) }]);
+    wrap.appendChild(countTable([
+      { label: "ARTIST" },
+      { label: "STREAMS", num: true },
+    ], artistRows, "count-wide-artists"));
   }
   return wrap;
 }
