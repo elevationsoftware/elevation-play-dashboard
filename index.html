@@ -235,6 +235,34 @@
   }
   .support-ctl .sc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .support-ctl .sc-actions .ctl-btn { margin-top: 0; }
+  /* Client notice board (December 13, 2026): the notices
+     Elevation posts when a client's fleet needs the client's
+     own hands — see the script at clientNoticesCall. It
+     stands at the very top of the fleet view in the notice
+     control's dress (the same gold edge and head voice), and
+     it renders ONLY while open notices stand: on a client
+     account, its own notices, each with its Acknowledge
+     button; on the owner account, every company's open
+     notices read-only (the door behind it refuses an owner
+     acknowledgement inside the database besides). With no
+     open notices the section stays hidden entirely. */
+  .client-notices {
+    background: var(--bg); border: 1px solid var(--gold);
+    border-radius: 10px; padding: 14px 18px; margin-bottom: 18px;
+  }
+  .client-notices .cn-head {
+    color: var(--gold); font-size: 13px; font-weight: 700;
+    letter-spacing: .08em; margin-bottom: 6px;
+  }
+  .client-notices .cn-item { margin-top: 12px; }
+  .client-notices .cn-item:first-of-type { margin-top: 4px; }
+  .client-notices .cn-meta {
+    color: var(--gold); font-size: 12px; font-weight: 700;
+    letter-spacing: .08em;
+  }
+  .client-notices .cn-msg { font-size: 14.5px; line-height: 1.5; margin-top: 3px; }
+  .client-notices .cn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .client-notices .cn-actions .ctl-btn { margin-top: 0; }
   /* Fleet report (November 13, 2026; moved to its own page
      November 21, 2026, Anthony's direction): the Specialist's
      weekly report — see the script at fleetReportsCall. It
@@ -282,6 +310,15 @@
      gold) toward last month's combined estimate, the
      current month's estimate standing in its center.
      See renderMonthlyCount. */
+  /* The Count's update line (December 14, 2026): one plain
+     line at the head of a client account's Count page while
+     its fleet stands behind the current release — the same
+     line that stands under the fleet page's update banner.
+     Client accounts only; the owner never sees it. */
+  .count-update-line {
+    color: var(--gold); font-size: 14.5px; line-height: 1.45;
+    margin-bottom: 14px;
+  }
   .count-dial-wrap {
     position: relative; width: 190px; height: 190px;
     margin: 10px auto 4px;
@@ -635,6 +672,11 @@
       </div>
     </div>
     <div id="fleetView">
+      <div id="clientNotices" class="client-notices" hidden>
+        <div class="cn-head" id="clientNoticesHead">NOTICES FROM ELEVATION SOFTWARE</div>
+        <div id="clientNoticesList"></div>
+        <div id="clientNoticesLine" class="cmd-line"></div>
+      </div>
       <div id="supportCtl" class="support-ctl" hidden>
         <div class="sc-head">CONTACT SUPPORT</div>
         <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
@@ -684,6 +726,7 @@
     </div>
     <div id="countView" hidden>
       <div class="view-head" id="countHead">The Count</div>
+      <div id="countUpdateLine" class="count-update-line" hidden>Update your fleet to get an accurate read.</div>
       <div id="countCtl" class="report-ctl">
         <div id="countDial"></div>
         <div id="countList"></div>
@@ -2392,25 +2435,35 @@ async function loadFleet(user) {
   // the gate never moved.
   const supportCtl = document.getElementById("supportCtl");
   if (supportCtl) supportCtl.hidden = seesRoot;
-  // The FLEET REPORT page carries the notice control's
-  // own gate: owner account only — its menu item and its
-  // page both stand behind it. The read door behind it
-  // (eps-fleet-reports) refuses a non-owner caller inside
-  // the database besides, so the gate is presentation;
-  // the gate never moved. The reports load with the fleet —
-  // a failed read leaves the page standing with its line
+  // The CLIENT NOTICE BOARD loads with the fleet, on every
+  // account: the door behind it (eps-client-notices-view)
+  // scopes the answer inside the database — a client caller
+  // its own organization's open notices, the owner every
+  // organization's, read-only — and the section renders
+  // only while notices stand. A failed read leaves the
+  // section hidden, never a fabricated notice.
+  loadClientNotices();
+  // The FLEET REPORT page stands on every account
+  // (December 14, 2026, Anthony's direction): its menu
+  // item and its page render for a client account exactly
+  // as for the owner, and the read door behind it
+  // (eps-fleet-reports) scopes the answer inside the
+  // database — a client caller reads its own
+  // organization's reports alone, the owner the root
+  // organization's. The reports load with the fleet — a
+  // failed read leaves the page standing with its line
   // saying so, never a fabricated report.
   const reportCtl = document.getElementById("reportCtl");
-  if (reportCtl) reportCtl.hidden = !seesRoot;
+  if (reportCtl) reportCtl.hidden = false;
   const reportsNavBtn = document.getElementById("reportsNavBtn");
-  if (reportsNavBtn) reportsNavBtn.hidden = !seesRoot;
-  if (seesRoot) loadFleetReports();
+  if (reportsNavBtn) reportsNavBtn.hidden = false;
+  fleetReportsForOwner = seesRoot;
+  loadFleetReports();
   // A restored Clients view must never strand an account that
   // has no client organizations (TA's #87 review): fall back
   // to the fleet — e.g. the owner viewed Clients, signed out,
   // and a client account signed in on the same browser.
   if (clientOrgIds.size === 0 && currentView === "clients") setView("fleet");
-  if (!seesRoot && currentView === "reports") setView("fleet");
   // The SUBSCRIPTIONS page stands on every account — a
   // client sees its own organization's plan; the owner
   // account sees the mirror (see renderSubscriptions). It
@@ -2418,12 +2471,20 @@ async function loadFleet(user) {
   // organizations are known.
   renderSubscriptions(fleets, seesRoot);
   // THE COUNT stands on every account too — the view
-  // function scopes the answer to the caller's own
-  // organization (the owner's page carries the money
-  // lines and the measured rates; a client's page shows
-  // its counts alone). A failed read leaves the page
-  // standing with its line saying so.
+  // function scopes the counts to the caller's own
+  // organization, and the measured rates ride for every
+  // caller since December 14, 2026 (the same rates the
+  // owner sees; a client's estimates rest on its own
+  // counts). A failed read leaves the page standing with
+  // its line saying so.
   loadMonthlyCount();
+  // The Count page's update line starts hidden on every
+  // load; the organization pass below raises it only for a
+  // client account whose fleet stands behind the current
+  // release.
+  clientFleetBehind = false;
+  const countUpdateLineEl = document.getElementById("countUpdateLine");
+  if (countUpdateLineEl) countUpdateLineEl.hidden = true;
   fleets.forEach(org => {
     // Critical alerts (Part 3), organization level: the billing
     // states the account-state read already computes. Part 4
@@ -2738,6 +2799,15 @@ async function loadFleet(user) {
       const code = picked ? Number(picked.app_version_code) : NaN;
       return Number.isFinite(code) && code > 0 && code < currentReleaseCode;
     });
+    // A client account whose fleet stands behind raises
+    // the Count page's update line (the fleet page's own
+    // line rides the update banner below). Client accounts
+    // only — the owner's account never raises it.
+    if (!seesRoot && fleetBehind) {
+      clientFleetBehind = true;
+      const line = document.getElementById("countUpdateLine");
+      if (line) line.hidden = false;
+    }
     const updateBannerHtml = fleetBehind
       ? "<div class='update-banner' role='alert'>" +
           "<div class='ub-head'>UPDATE AVAILABLE</div>" +
@@ -2749,6 +2819,16 @@ async function loadFleet(user) {
             ? "<div class='ub-line'>" + esc(currentReleaseNotes) + "</div>"
             : "") +
           "<div class='ub-line'>ONE OR MORE PHONES IN THIS FLEET ARE NOT ON THE CURRENT VERSION. THIS NOTICE CLEARS WHEN EVERY PHONE IS CURRENT.</div>" +
+          // The client's own next step, in plain words
+          // (December 14, 2026, Anthony's direction): it
+          // stands on a client account's fleet page alone,
+          // right under the update message above — the
+          // owner never sees it (Elevation updates itself).
+          // The same line stands at the head of the
+          // client's Count page (countUpdateLine).
+          (!seesRoot
+            ? "<div class='ub-line'>Update your fleet to get an accurate read.</div>"
+            : "") +
         "</div>"
       : "";
     card.innerHTML =
@@ -3133,17 +3213,18 @@ document.getElementById("noticeTestBtn").addEventListener("click", async () => {
   }
 });
 
-// --- Fleet report (owner-side) --------------------------
+// --- Fleet report ---------------------------------------
 // The Specialist's weekly report, on its own dashboard
 // page (November 13, 2026; moved to its own page November
 // 21, 2026, Anthony's direction): every Friday the
 // Specialist posts one report through its own door into
 // the system's store; this page reads the store back
-// through eps-fleet-reports with the owner's signed-in
-// session. The read door answers only a root-authority
-// member — a client account is refused inside the
-// database — and the page renders on the owner account
-// only (loadFleet's gate, the notice control's). Every
+// through eps-fleet-reports with the caller's signed-in
+// session. The read door scopes the answer inside the
+// database — the owner reads the root organization's
+// reports, a client account its own organization's alone
+// (the page opened to client accounts December 14, 2026,
+// Anthony's direction). Every
 // week is a fold; the newest stands open at the top of
 // the stack, each new one landing above the last. The
 // stack is the archive: nothing here moves or deletes a
@@ -3158,6 +3239,11 @@ document.getElementById("noticeTestBtn").addEventListener("click", async () => {
 // (epsWizardSeen). The mark is the newest report's week
 // start; a report that fails to load raises no banner.
 let latestReportKey = null;
+// Whose empty state loadFleetReports speaks: the owner's
+// first report already has its date; a client account's
+// first report lands Friday, December 18, 2026. Set by
+// loadFleet, the one place the account's standing is known.
+let fleetReportsForOwner = true;
 
 function reportSeenKey() {
   try { return localStorage.getItem("epsFleetReportSeen") || ""; }
@@ -3355,8 +3441,9 @@ async function loadFleetReports() {
     const rows = await fleetReportsCall();
     list.replaceChildren();
     if (!rows.length) {
-      list.appendChild(reportEl("div", "rc-empty",
-        "No fleet reports yet. The first report lands Friday, November 20, 2026."));
+      list.appendChild(reportEl("div", "rc-empty", fleetReportsForOwner
+        ? "No fleet reports yet. The first report lands Friday, November 20, 2026."
+        : "No fleet reports yet. The first report lands Friday, December 18, 2026."));
     } else {
       rows.forEach((row, i) =>
         list.appendChild(renderReportWeek(row, i === 0)));
@@ -3382,9 +3469,15 @@ async function loadFleetReports() {
 // eps-monthly-view returns; the caller-scoped definers
 // behind it decide whose months those are, so a client
 // account sees its own fleet's months and nothing of
-// Elevation's. The money lines stand on the OWNER's page
-// alone (the function's answer carries rates for the
-// owner and null for a client): a month's streams are
+// Elevation's. The money lines stand on every account's
+// page alike (December 14, 2026, Anthony's reversal of
+// the counts-only rule): the function's answer carries
+// the measured rates for a client caller too — the same
+// rates the owner sees, measured over the root
+// organization's counting royalties rows, since a client
+// keeps no royalties of its own in EOS; the counts a
+// client estimates from are its own fleet's alone. A
+// month's streams are
 // estimated at the measured Apple Music rate from EOS
 // Royalties, its ads at the working average below; the
 // measured rates themselves stand in their own block at
@@ -3400,6 +3493,13 @@ const COUNT_NAME = "The Count";
 // never uses a constant: it uses the measured Apple
 // Music rate the function returns from EOS Royalties.
 const COUNT_ADS_WORKING_AVERAGE = 0.0089;
+// Whether the signed-in CLIENT account's fleet stands
+// behind the current release (set by loadFleet, the one
+// place both facts stand together): the Count page's
+// update line reads it, and nothing else does. The
+// owner's account never raises it — Elevation updates
+// itself.
+let clientFleetBehind = false;
 
 async function monthlyCountCall() {
   const { data: { session } } = await client.auth.getSession();
@@ -3529,8 +3629,9 @@ function renderCountDial(months, rates) {
   const dial = document.getElementById("countDial");
   if (!dial) return;
   dial.replaceChildren();
-  // Estimates exist on the owner's page alone; a client
-  // page carries no dial (its answer carries no rates).
+  // Estimates stand on every account's page (December 14,
+  // 2026): the dial renders wherever the answer carries
+  // rates, the owner's and a client's alike.
   if (!Array.isArray(rates)) return;
   const key = countCurrentMonthKey();
   const idx = months.findIndex(m => String(m.month).slice(0, 7) === key);
@@ -3608,9 +3709,10 @@ function renderCountMonth(month, prev, rates, open) {
 
   // The month itself, as a table: one row per source,
   // every figure under its own labeled column. The
-  // ESTIMATED and BASIS columns stand on the owner's page
-  // alone — est is null on a client's answer, so a client
-  // page shows counts and nothing else.
+  // ESTIMATED and BASIS columns stand wherever the answer
+  // carries rates — the owner's page and a client's alike
+  // since December 14, 2026; est is null only while an
+  // answer carries no rates at all.
   const headers = [
     { label: "SOURCE" },
     { label: "COUNT", num: true },
@@ -3676,6 +3778,8 @@ function renderCountMonth(month, prev, rates, open) {
 function renderMonthlyCount(doc) {
   const list = document.getElementById("countList");
   if (!list) return;
+  const updateLine = document.getElementById("countUpdateLine");
+  if (updateLine) updateLine.hidden = !clientFleetBehind;
   const months = (doc && Array.isArray(doc.months)) ? doc.months : [];
   const rates = doc ? doc.rates : null;
   renderCountDial(months, rates);
@@ -3781,6 +3885,7 @@ const SUBSCRIPTION_PLANS = [
       "A phone that stops, never starts, or misses a shuffle gets restarted or moved to the next session on its own",
       "Battery warnings caught before a phone dies",
       "You're only contacted when it's something the Watchman can't fix — internet out, or a phone locked",
+      "A weekly fleet report posted to your board",
       "Nothing to install or set up on your end",
     ],
   },
@@ -3891,6 +3996,109 @@ document.getElementById("supportSendBtn").addEventListener("click", async () => 
     if (btn) btn.disabled = false;
   }
 });
+
+// --- Client notice board ----------------------------------
+// The notices Elevation posts when a client's fleet needs
+// the client's own hands (December 13, 2026): they stand at
+// the top of the fleet view until acknowledged. The body
+// carries ONLY the action (and, for an acknowledgement, the
+// notice's id): no organization, no account —
+// eps-client-notices-view derives the caller from the
+// signed-in session inside the database and scopes the
+// answer there: a client sees its own organization's open
+// notices alone and acknowledges them here; the owner sees
+// every organization's, read-only (no button renders, and
+// the door refuses an owner acknowledgement besides).
+
+async function clientNoticesCall(action, noticeId) {
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) throw new Error("no session");
+  const body = { action };
+  if (noticeId) body.notice_id = noticeId;
+  const resp = await fetch(cfg.url + "/functions/v1/eps-client-notices-view", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": cfg.anonKey,
+      "Authorization": "Bearer " + session.access_token,
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const err = new Error(payload.code || ("HTTP " + resp.status));
+    err.code = payload.code || null;
+    throw err;
+  }
+  return payload;
+}
+
+function clientNoticesSetLine(text, bad) {
+  const line = document.getElementById("clientNoticesLine");
+  if (!line) return;
+  line.textContent = text || "";
+  line.className = "cmd-line" + (bad ? " bad" : "");
+}
+
+const CLIENT_NOTICE_KIND_HEADS = {
+  escalation: "NEEDS YOUR ATTENTION",
+  battery: "BATTERY",
+  info: "FOR YOUR INFORMATION",
+};
+
+function renderClientNotices(board) {
+  const section = document.getElementById("clientNotices");
+  const list = document.getElementById("clientNoticesList");
+  const head = document.getElementById("clientNoticesHead");
+  if (!section || !list) return;
+  const notices = (board && board.notices) || [];
+  if (!notices.length) { section.hidden = true; return; }
+  const isOwner = board.scope === "owner";
+  if (head) {
+    head.textContent = isOwner
+      ? "CLIENT NOTICES — OPEN"
+      : "NOTICES FROM ELEVATION SOFTWARE";
+  }
+  list.innerHTML = notices.map(n => {
+    const meta = [
+      CLIENT_NOTICE_KIND_HEADS[n.kind] || "NOTICE",
+      n.unit_label ? "UNIT " + n.unit_label : null,
+      isOwner ? orgInitials(n.organization_name) : null,
+      when(n.created_at),
+    ].filter(Boolean).join(" · ");
+    const ack = isOwner ? "" :
+      '<div class="cn-actions"><button type="button" class="ctl-btn primary" ' +
+      'data-notice-ack="' + esc(n.notice_id) + '">ACKNOWLEDGE</button></div>';
+    return '<div class="cn-item"><div class="cn-meta">' + esc(meta) + "</div>" +
+      '<div class="cn-msg">' + esc(n.message) + "</div>" + ack + "</div>";
+  }).join("");
+  list.querySelectorAll("[data-notice-ack]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const noticeId = btn.getAttribute("data-notice-ack");
+      btn.disabled = true;
+      clientNoticesSetLine("ACKNOWLEDGING…");
+      try {
+        await clientNoticesCall("ack", noticeId);
+        clientNoticesSetLine("");
+        await loadClientNotices();
+      } catch (e) {
+        clientNoticesSetLine("ACKNOWLEDGE FAILED — " + (e.code || e.message || e), true);
+        btn.disabled = false;
+      }
+    });
+  });
+  section.hidden = false;
+}
+
+async function loadClientNotices() {
+  try {
+    const board = await clientNoticesCall("list");
+    renderClientNotices(board);
+  } catch (e) {
+    const section = document.getElementById("clientNotices");
+    if (section) section.hidden = true;
+  }
+}
 
 async function enterDashboard(user) {
   hide("signin");
