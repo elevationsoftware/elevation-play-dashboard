@@ -2405,12 +2405,17 @@ async function loadFleet(user) {
   // never moved.
   const supportCtl = document.getElementById("supportCtl");
   if (supportCtl) supportCtl.hidden = seesRoot;
-  // The fleet SEARCH stands for the owner's multi-company
-  // fleet; a client account has the one company card and
-  // nothing to search, so the field never renders for it
-  // (client-side sweep, December 14, 2026).
+  // The fleet SEARCH on a client account searches his
+  // units — it lifts a named phone to the top of his one
+  // card — so the field stands for him too, worded for
+  // what he has: units, not companies (Anthony's word,
+  // December 14, 2026, correcting the client-side sweep,
+  // which had hidden it).
   const fleetSearchEl = document.getElementById("fleetSearch");
-  if (fleetSearchEl) fleetSearchEl.hidden = !seesRoot;
+  if (fleetSearchEl && !seesRoot) {
+    fleetSearchEl.placeholder = "Search units";
+    fleetSearchEl.setAttribute("aria-label", "Search units");
+  }
   // The FLEET REPORT page stands on every account
   // (December 14, 2026, Anthony's direction): its menu
   // item and its page render for a client account exactly
