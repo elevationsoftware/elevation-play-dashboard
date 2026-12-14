@@ -328,6 +328,43 @@
   }
   .count-table th.num { text-align: right; padding-right: 0; }
   .count-table .basis { color: var(--secondary); font-size: 12.5px; }
+  /* The Count on a phone (Anthony, December 13, 2026): the
+     tables above are wider than a phone — at 360px the month
+     table and the by-phone table each need 351px against a
+     274px column, and the page ran sideways off the screen.
+     The fix, at phone width only: every count table stands
+     in its own bordered box (.count-scroll, wrapped by
+     countTable), the columns tighten (smaller type, less
+     padding, headers may wrap to two lines — the labels stay
+     whole), and the page and the count card give back some
+     side padding. The by-phone table then fits outright; a
+     table still too wide scrolls inside its own box, and
+     the PAGE never scrolls sideways. Desktop is untouched:
+     the box carries no styling above 640px, so the tables
+     stand exactly as approved. */
+  @media (max-width: 640px) {
+    .page { padding-left: 16px; padding-right: 16px; }
+    #countCtl { padding: 14px 12px; }
+    .count-scroll {
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--outline); border-radius: 8px;
+      padding: 0 8px; margin: 6px 0 4px;
+    }
+    .count-scroll .count-table { margin: 2px 0; }
+    .count-table { font-size: 12px; }
+    .count-table th {
+      font-size: 11px; letter-spacing: .05em; white-space: normal;
+      line-height: 1.3; padding: 4px 4px 5px 0;
+    }
+    /* The .num rule above outranks the th rule, so the num
+       HEADERS would keep their nowrap and hold a column at
+       full header width ("YOUTUBE HOURS" on one line); let
+       the headers wrap — the number cells below them keep
+       their nowrap and stay whole. */
+    .count-table th.num { white-space: normal; }
+    .count-table td { padding: 5px 4px 5px 0; }
+    .count-table .basis { font-size: 11px; }
+  }
   /* Subscriptions page: the two plans side by side (stacked
      on a narrow screen), in the page's own card dress — the
      standing plan carries the gold edge, the other the quiet
@@ -3424,7 +3461,11 @@ function countHoursNum(seconds) {
 // right-aligned in their own columns — every value read
 // under its own label, left to right. headers is a list
 // of { label, num }; rows a list of cell lists, each cell
-// a plain string or { text, cls }.
+// a plain string or { text, cls }. The table stands in a
+// .count-scroll box: unstyled on desktop, and at phone
+// width the bordered box that keeps a wide table's scroll
+// inside itself instead of running the page sideways
+// (see the CSS at .count-table).
 function countTable(headers, rows) {
   const table = reportEl("table", "count-table");
   const thead = reportEl("thead");
@@ -3446,7 +3487,9 @@ function countTable(headers, rows) {
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
-  return table;
+  const wrap = reportEl("div", "count-scroll");
+  wrap.appendChild(table);
+  return wrap;
 }
 
 function renderCountDial(months, rates) {
