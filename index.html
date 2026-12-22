@@ -514,6 +514,14 @@
   .usage-line { font-size: 12.5px; color: var(--secondary); letter-spacing: .04em; }
   .usage-bar { height: 4px; background: #2c2f36; border-radius: 2px; margin-top: 6px; }
   .usage-fill { height: 100%; background: var(--gold); border-radius: 2px; }
+  /* Usage page: the month menu — a plain select in the
+     house dress (dark surface, cream words, gold edge). */
+  .usage-month-sel {
+    background: #2c2f36; color: var(--secondary);
+    border: 1px solid var(--gold); border-radius: 8px;
+    font: inherit; font-size: 13.5px; font-weight: 700;
+    padding: 4px 8px; margin-left: 6px;
+  }
   /* Phone grid tidy (Anthony's decision, November 4, 2026;
      stack order and the two-button nudge surface completed
      by his rulings of November 8, 2026): at phone width the
@@ -4176,52 +4184,65 @@ async function loadMonthlyCount() {
 
 // --- USAGE -------------------------------------------------
 // The Usage page (Anthony's direction, December 22,
-// 2026): one page per organization carrying what the
-// watch costs, the check-ins, and the problems — the
-// current read between the weekly fleet reports. It
-// stands beside the Count in the menu (Count, then
-// Usage) and mirrors it in spirit: the page renders
-// only what eps-usage-view returns, and the
-// caller-scoped definer behind it
-// (eps.usage_page_for_caller, migration 20261222010000)
-// decides whose page those figures are, so a client
-// account sees its own organization's page and nothing
-// of Elevation's — the Count's discipline, for a
-// feature both organizations have alike.
+// 2026; the structure revised the same day, after he saw
+// the first build live): one page per organization
+// carrying what the watch costs, the check-ins, and the
+// problems. It stands beside the Count in the menu and
+// mirrors it in spirit: the page renders only what
+// eps-usage-view returns, and the caller-scoped definer
+// behind it (eps.usage_page_for_caller, migrations
+// 20261222010000 and 20261222030000) decides whose page
+// those figures are, so a client account sees its own
+// organization's page and nothing of Elevation's.
 //
-// What stands on the page, in the order it stands:
+// THE SHAPE (Anthony's revision): the page stands MONTH
+// BY MONTH — nothing piles up on one screen forever. A
+// month is picked from the month menu at the top; each
+// month is a sealed record — December is never replaced
+// by January and never bleeds into it. The month's own
+// totals stand at its head. Inside the month, its WEEKS
+// stand as folding sections (the Count's rc-week dress):
+// the current week stands open, past weeks fold shut.
+// Each week carries the same three blocks, scoped to
+// that week:
 //   WATCH COST — the tokens the watchman spent watching
 //     this organization's fleet, in dollars at the
 //     verified rate ($8 per 500 million tokens —
-//     Anthony's purchase screen, December 22, 2026):
-//     this week and this month so far. The daily rows
-//     land nightly (on Motion's side from the token
-//     log's measured day, through the writer script in
-//     ~/workspace/token-usage; on a client's side from
-//     its own watchman's report, once it runs).
+//     Anthony's purchase screen, December 22, 2026).
+//     The daily rows land nightly (on Motion's side from
+//     the token log's measured day, through the writer
+//     script in ~/workspace/token-usage; on a client's
+//     side from its own watchman's report, once it runs).
 //   CHECK-INS — this organization's counted check-ins
-//     this billing cycle (eps.usage_month_checkins —
-//     the figures that stood on the fleet card until
-//     today, moved here at Anthony's direction), and,
-//     on the OWNER's page alone, the shared Supabase
-//     figure: the whole account's check-ins against the
-//     project invocation limit, labeled shared in plain
-//     words — one pool, never split by company, because
-//     the project does not split.
-//   PROBLEMS — the problems the watch handled: this
-//     week and this month, per phone and per kind, from
-//     the daily rows the fleet log's nightly compile
-//     reports; beneath them, the standing history
-//     periods whose day-by-day rows were never kept in
-//     this shape (the measured December 14–22, 2026
-//     window), labeled with their days. A problem can
-//     count under two kinds, so the page says so
-//     wherever kinds are listed — the kinds are never
-//     expected to add up to the total.
+//     (eps.usage_daily, one row per organization per
+//     day), summed for the week or the month off those
+//     day rows.
+//   PROBLEMS — the problems the watch handled, per phone
+//     and per kind, from the daily rows the fleet log's
+//     nightly compile reports. A problem can count under
+//     two kinds, so the page says so wherever kinds are
+//     listed — the kinds never add up to the total.
+// A standing HISTORY period (today: the measured
+// December 14–22, 2026 window, whose day-by-day problem
+// rows were never kept in this shape) stands inside its
+// month as its own folding section, in its chronological
+// place among the weeks, labeled with its days: a period
+// total is never split across weeks, because splitting
+// it would invent numbers.
+// On the OWNER's page alone, above the month menu, the
+// shared Supabase figure stands: the whole account's
+// check-ins this billing cycle against the project
+// invocation limit, labeled shared in plain words — one
+// pool, never split by company, because the project
+// does not split.
 //
 // The day rows are Eastern days, the frame the token
-// log and the watch log keep; the page's week (Monday
-// through Sunday) and month are read off those dates.
+// log and the watch log keep; the page's weeks (Monday
+// through Sunday) and months are read off those dates.
+// A month's weeks are the Monday–Sunday weeks that touch
+// it, and a week section inside a month counts only that
+// month's own days — the days at a month's edge belong
+// to their own month, which is what seals each month.
 const USAGE_TOKEN_PACK_TOKENS = 500000000;
 const USAGE_TOKEN_PACK_DOLLARS = 8;
 const USAGE_PROBLEM_LABELS = {
@@ -4251,24 +4272,17 @@ function usageDayIso(d) {
     String(d.getDate()).padStart(2, "0");
 }
 
-// The current week (Monday through Sunday) and the
-// current month, as ISO day bounds over the store's
-// Eastern day rows.
-function usageWeekBounds() {
-  const now = new Date();
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const start = new Date(d);
-  start.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  return { start: usageDayIso(start), end: usageDayIso(end) };
-}
-
-function usageMonthBounds() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return { start: usageDayIso(start), end: usageDayIso(end) };
+// A day in plain words: "December 14, 2026" (the Count's
+// month names).
+function usageDayLabel(isoDay) {
+  const parts = String(isoDay || "").split("-");
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (!(y > 0) || !(m >= 1 && m <= 12) || !(d >= 1)) {
+    return String(isoDay || "");
+  }
+  return COUNT_MONTH_NAMES[m - 1] + " " + d + ", " + y;
 }
 
 function usageWatchDollars(tokens) {
@@ -4280,6 +4294,34 @@ function usageSumWatch(days, bounds) {
   return (days || []).reduce((sum, r) =>
     (r && r.day >= bounds.start && r.day <= bounds.end)
       ? sum + (Number(r.tokens) || 0) : sum, 0);
+}
+
+function usageHasWatch(days, bounds) {
+  return (days || []).some(r =>
+    r && r.day >= bounds.start && r.day <= bounds.end);
+}
+
+function usageSumCheckins(days, bounds) {
+  return (days || []).reduce((sum, r) =>
+    (r && r.day >= bounds.start && r.day <= bounds.end)
+      ? sum + (Number(r.checkins) || 0) : sum, 0);
+}
+
+// The watch-cost sentence for one window (a week, or a
+// month at its head): dollars and tokens when the watch
+// spent; the off line when rows stand but nothing was
+// spent; no record when the window holds no rows at all.
+function usageWatchSentence(days, bounds) {
+  const tokens = usageSumWatch(days, bounds);
+  if (tokens > 0) {
+    return countMoney(usageWatchDollars(tokens)) + " — " +
+      countNum(tokens) + " tokens spent watching " +
+      "your fleet.";
+  }
+  if (usageHasWatch(days, bounds)) {
+    return "$0.00 — the watch is off.";
+  }
+  return "No watch cost on record.";
 }
 
 // Root first, then the D-numbers by their number, then
@@ -4348,55 +4390,136 @@ function usageProblemTables(sums) {
   return html;
 }
 
+// The months the menu offers: every month any of the
+// document's day rows or history periods touches, plus
+// the current month — newest first. Months generate
+// from the rows themselves; no period is ever seeded
+// by hand.
+function usageMonths(doc, todayIso) {
+  const set = {};
+  const add = iso => {
+    if (iso) set[String(iso).slice(0, 7)] = true;
+  };
+  ((doc && doc.watch_days) || []).forEach(r => add(r && r.day));
+  ((doc && doc.problem_days) || []).forEach(r => add(r && r.day));
+  ((doc && doc.checkin_days) || []).forEach(r => add(r && r.day));
+  ((doc && doc.problem_history) || []).forEach(h => add(h && h.start));
+  add(todayIso || usageDayIso(new Date()));
+  return Object.keys(set).sort().reverse();
+}
+
+// One month's weeks: the Monday–Sunday weeks that touch
+// the month, each clipped to the month's own days (the
+// bounds a week section inside this month counts).
+function usageMonthWeeks(monthKey) {
+  const parts = String(monthKey || "").split("-");
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (!(y > 0) || !(m >= 1 && m <= 12)) return [];
+  const first = new Date(y, m - 1, 1);
+  const last = new Date(y, m, 0);
+  const monday = new Date(first);
+  monday.setDate(first.getDate() - ((first.getDay() + 6) % 7));
+  const weeks = [];
+  for (let d = new Date(monday); d <= last;
+       d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)) {
+    const sunday = new Date(d);
+    sunday.setDate(d.getDate() + 6);
+    weeks.push({
+      start: usageDayIso(d < first ? first : d),
+      end: usageDayIso(sunday > last ? last : sunday),
+    });
+  }
+  return weeks;
+}
+
+// The three blocks for one week, as one string. A week
+// holding nothing at all folds to a single line.
+function usageWeekBody(doc, bounds) {
+  const watchDays = (doc && doc.watch_days) || [];
+  const problemDays = (doc && doc.problem_days) || [];
+  const checkinDays = (doc && doc.checkin_days) || null;
+  const sums = usageProblemSums(problemDays, bounds);
+  const checkins = checkinDays
+    ? usageSumCheckins(checkinDays, bounds) : null;
+  if (!usageHasWatch(watchDays, bounds) && !sums.total &&
+      !checkins) {
+    return "<div class='rc-line'>Nothing on record " +
+      "for this week.</div>";
+  }
+  let html = "<div class='rc-sec'>WATCH COST</div>";
+  html += "<div class='rc-line'>" +
+    usageWatchSentence(watchDays, bounds) + "</div>";
+  html += "<div class='rc-sec'>CHECK-INS</div>";
+  html += "<div class='rc-line'>" +
+    (checkins != null
+      ? countNum(checkins) + " check-ins."
+      : "UNKNOWN — the count could not be read.") + "</div>";
+  html += "<div class='rc-sec'>PROBLEMS</div>";
+  if (sums.total > 0) {
+    html += "<div class='rc-line'>" + countNum(sums.total) +
+      " problems.</div>";
+    html += usageProblemTables(sums);
+  } else {
+    html += "<div class='rc-line'>No problems on " +
+      "record for this week.</div>";
+  }
+  return html;
+}
+
+// One standing history period as a folding section: its
+// total stands whole, labeled with its days — never
+// split across the weeks it spans.
+function usageHistoryHtml(h) {
+  let html = "<details class='rc-week'><summary>" +
+    usageEsc(String(h.label || "").toUpperCase()) +
+    " — " + countNum(h.total) + " PROBLEMS</summary>";
+  html += "<div class='rc-line'>These problems are kept " +
+    "as one total for " + usageDayLabel(h.start) +
+    " to " + usageDayLabel(h.end) + " — the day-by-day " +
+    "rows were not kept for this stretch, so the total " +
+    "stands whole instead of being split across " +
+    "weeks.</div>";
+  html += usageProblemTables({
+    perUnit: h.per_unit || [],
+    perType: h.per_type || [],
+  });
+  return html + "</details>";
+}
+
 // The whole page as one string: pure in its inputs, so
 // it can be proven in Node with sample documents for
 // both organizations (see USAGE-PAGE.md). checkins is
-// { own, shared }: own is this organization's cycle
-// count (null renders UNKNOWN); shared is the whole
-// account's count and stands only when the caller
-// passes it (the owner's page) — null renders UNKNOWN
-// there, undefined leaves the block off entirely.
-function usagePageHtml(doc, checkins) {
-  const week = usageWeekBounds();
-  const month = usageMonthBounds();
+// { shared }: the whole account's cycle count, passed
+// only on the owner's page (null renders UNKNOWN there,
+// undefined leaves the block off entirely). opts is
+// { month, today }: the picked month ("YYYY-MM") and
+// the day the page is read — both default to the real
+// current month and today.
+function usagePageHtml(doc, checkins, opts) {
+  const today = (opts && opts.today) ||
+    usageDayIso(new Date());
+  const monthKey = (opts && opts.month) || today.slice(0, 7);
   const watchDays = (doc && doc.watch_days) || [];
   const problemDays = (doc && doc.problem_days) || [];
-  const history = (doc && doc.problem_history) || [];
+  const checkinDays = (doc && doc.checkin_days) || null;
+  const history = ((doc && doc.problem_history) || [])
+    .filter(h => h && String(h.start || "").slice(0, 7) === monthKey)
+    .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  const monthBounds = {
+    start: monthKey + "-01",
+    end: usageDayIso(new Date(
+      parseInt(monthKey.slice(0, 4), 10),
+      parseInt(monthKey.slice(5, 7), 10), 0)),
+  };
+
   let html = "<div class='rc-head'>USAGE — " +
     usageEsc((doc && doc.organization_name) || "YOUR COMPANY") +
     "</div>";
 
-  // WATCH COST
-  html += "<div class='rc-sec'>WATCH COST</div>";
-  if (!watchDays.length) {
-    html += "<div class='rc-line'>No watch cost on " +
-      "record yet.</div>";
-  } else {
-    const weekTokens = usageSumWatch(watchDays, week);
-    const monthTokens = usageSumWatch(watchDays, month);
-    if (weekTokens > 0) {
-      html += "<div class='rc-line'>This week: " +
-        countMoney(usageWatchDollars(weekTokens)) + " — " +
-        countNum(weekTokens) + " tokens spent watching " +
-        "your fleet.</div>";
-    } else {
-      html += "<div class='rc-line'>This week: $0.00 — " +
-        "the watch is off.</div>";
-    }
-    html += "<div class='rc-line'>This month: " +
-      countMoney(usageWatchDollars(monthTokens)) + " — " +
-      countNum(monthTokens) + " tokens spent watching " +
-      "your fleet.</div>";
-    html += "<div class='rc-line'>Tokens are priced at " +
-      "$8 per 500 million — what additional tokens cost.</div>";
-  }
-
-  // CHECK-INS
-  html += "<div class='rc-sec'>CHECK-INS</div>";
-  html += "<div class='rc-line'>This billing cycle: " +
-    ((checkins && checkins.own) != null
-      ? countNum(checkins.own) + " check-ins."
-      : "UNKNOWN — the count could not be read.") + "</div>";
+  // The shared Supabase figure (the owner's page alone)
+  // stands above the month menu: it speaks for the
+  // current billing cycle, not for any month below.
   if (checkins && checkins.shared !== undefined) {
     html += "<div class='rc-sec'>SUPABASE — SHARED</div>";
     html += "<div class='rc-line'>The Supabase project " +
@@ -4411,35 +4534,69 @@ function usagePageHtml(doc, checkins) {
       "</div>";
   }
 
-  // PROBLEMS
-  html += "<div class='rc-sec'>PROBLEMS</div>";
-  const weekSums = usageProblemSums(problemDays, week);
-  const monthSums = usageProblemSums(problemDays, month);
-  if (!problemDays.length && !history.length) {
-    html += "<div class='rc-line'>No problems on " +
-      "record.</div>";
-  } else {
-    // The week/month line and tables speak for the
-    // DAILY rows only, and stand only when daily rows
-    // exist — a period kept as standing history (below)
-    // never lets the daily line read as zero against
-    // it.
-    if (problemDays.length) {
-      html += "<div class='rc-line'>This week: " +
-        countNum(weekSums.total) + " problems. This month: " +
-        countNum(monthSums.total) + " problems.</div>";
-      html += usageProblemTables(monthSums);
+  // The month menu.
+  const months = usageMonths(doc, today);
+  if (!months.includes(monthKey)) months.push(monthKey);
+  months.sort().reverse();
+  html += "<div class='rc-line'>Month: " +
+    "<select id='usageMonthSel' class='usage-month-sel'>" +
+    months.map(k => "<option value='" + usageEsc(k) + "'" +
+      (k === monthKey ? " selected" : "") + ">" +
+      usageEsc(countMonthLabel(k + "-01")) + "</option>").join("") +
+    "</select></div>";
+
+  // The month's own totals at its head — this month's
+  // days only, nothing carried in from any other month.
+  const monthWatch = usageSumWatch(watchDays, monthBounds);
+  const monthSums = usageProblemSums(problemDays, monthBounds);
+  const historyTotal = history.reduce(
+    (sum, h) => sum + (Number(h.total) || 0), 0);
+  const monthCheckins = checkinDays
+    ? usageSumCheckins(checkinDays, monthBounds) : null;
+  html += "<div class='rc-sec'>" +
+    usageEsc(countMonthLabel(monthKey + "-01").toUpperCase()) +
+    "</div>";
+  html += "<div class='rc-line'>Watch cost: " +
+    usageWatchSentence(watchDays, monthBounds) + "</div>";
+  html += "<div class='rc-line'>Tokens are priced at " +
+    "$8 per 500 million — what additional tokens cost.</div>";
+  html += "<div class='rc-line'>Check-ins: " +
+    (monthCheckins != null
+      ? countNum(monthCheckins) + " check-ins."
+      : "UNKNOWN — the count could not be read.") + "</div>";
+  html += "<div class='rc-line'>Problems: " +
+    countNum(monthSums.total + historyTotal) + " problems.</div>";
+  history.forEach(h => {
+    html += "<div class='rc-line'>That count includes " +
+      countNum(h.total) + " problems kept as history (" +
+      usageEsc(h.label || "") + "), in its own section " +
+      "below.</div>";
+  });
+
+  // The month's sections in chronological order: its
+  // weeks, with its history periods standing where
+  // their days fall. The current week stands open;
+  // every other section folds shut.
+  const sections = usageMonthWeeks(monthKey)
+    .map(w => ({ start: w.start, kind: 0, week: w }))
+    .concat(history.map(h => ({ start: h.start, kind: 1, hist: h })));
+  sections.sort((a, b) =>
+    String(a.start).localeCompare(String(b.start)) ||
+    (a.kind - b.kind));
+  sections.forEach(s => {
+    if (s.hist) {
+      html += usageHistoryHtml(s.hist);
+      return;
     }
-    history.forEach(h => {
-      html += "<div class='rc-sec'>" +
-        usageEsc(String(h.label || "").toUpperCase()) +
-        " — " + countNum(h.total) + " PROBLEMS</div>";
-      html += usageProblemTables({
-        perUnit: h.per_unit || [],
-        perType: h.per_type || [],
-      });
-    });
-  }
+    const w = s.week;
+    const isCurrent = w.start <= today && today <= w.end;
+    html += "<details class='rc-week'" +
+      (isCurrent ? " open" : "") + "><summary>" +
+      usageDayLabel(w.start) + " to " + usageDayLabel(w.end) +
+      (isCurrent ? " · current week" : "") + "</summary>";
+    html += usageWeekBody(doc, w);
+    html += "</details>";
+  });
   return html;
 }
 
@@ -4464,16 +4621,42 @@ async function usageViewCall() {
   return payload;
 }
 
+// The loaded document and the picked month, kept so the
+// month menu re-renders from what already stands — no
+// second read for a change of month.
+let usageDocCache = null;
+let usageCheckinsCache = null;
+let usageSelectedMonth = null;
+
+function renderUsage() {
+  const body = document.getElementById("usageBody");
+  if (!body || !usageDocCache) return;
+  body.innerHTML = usagePageHtml(usageDocCache,
+    usageCheckinsCache, {
+      month: usageSelectedMonth || undefined,
+      today: usageDayIso(new Date()),
+    });
+  const sel = document.getElementById("usageMonthSel");
+  if (sel) {
+    sel.addEventListener("change", () => {
+      usageSelectedMonth = sel.value;
+      renderUsage();
+    });
+  }
+}
+
 async function loadUsage(orgIds) {
   const line = document.getElementById("usageLine");
-  const body = document.getElementById("usageBody");
   try {
     const doc = await usageViewCall();
-    // Check-ins: this organization's cycle count through
-    // the same server-side aggregate the fleet card
-    // used, over the billing cycle's bounds. A failed
-    // call leaves the figure null and the page renders
-    // UNKNOWN — never a fabricated figure.
+    // The shared figure (the owner's page alone): the
+    // whole account's check-ins this billing cycle —
+    // every organization this account's fleet page
+    // stands — summed through the server-side aggregate
+    // the fleet card used, over the cycle's bounds. A
+    // failed count for ANY organization leaves it
+    // UNKNOWN: a partial sum would understate the
+    // account (the Part 4 rule).
     const bounds = usageCycleBounds();
     const cycleCount = async id => {
       try {
@@ -4486,13 +4669,6 @@ async function loadUsage(orgIds) {
         return error ? null : Number(data);
       } catch (e) { return null; }
     };
-    const own = await cycleCount(doc.organization_id);
-    // The shared figure (the owner's page alone): the
-    // whole account's check-ins — every organization
-    // this account's fleet page stands — summed. A
-    // failed count for ANY organization leaves it
-    // UNKNOWN: a partial sum would understate the
-    // account (the Part 4 rule).
     let shared;
     if (doc.scope === "owner") {
       const ids = (orgIds && orgIds.length) ? orgIds
@@ -4501,7 +4677,15 @@ async function loadUsage(orgIds) {
       shared = counts.some(c => c == null) ? null
         : counts.reduce((a, b) => a + b, 0);
     }
-    if (body) body.innerHTML = usagePageHtml(doc, { own, shared });
+    usageDocCache = doc;
+    usageCheckinsCache = { shared };
+    // A picked month that no longer stands in the new
+    // document falls back to the current month.
+    if (usageSelectedMonth &&
+        !usageMonths(doc).includes(usageSelectedMonth)) {
+      usageSelectedMonth = null;
+    }
+    renderUsage();
     if (line) { line.textContent = ""; line.className = "cmd-line"; }
   } catch (e) {
     if (line) {
@@ -4531,10 +4715,11 @@ async function loadUsage(orgIds) {
 // one entry per client organization, until a back-end home
 // for it is built; a client organization with no entry
 // stands on Core, the base plan every client starts on.
-// The Stripe links are placeholders until the real Payment
-// Links are created and swapped in at publish time.
+// The Stripe links: Core's stands as created; Guard's is
+// the live $22.50 link, swapped in December 22, 2026 when
+// Guard was repriced (the $33.50 link was deactivated).
 const STRIPE_CORE_LINK = "https://buy.stripe.com/9B6dR8ac2gq6d8B1YFffy00";
-const STRIPE_GUARD_LINK = "https://buy.stripe.com/eVqeVc4RIa1IgkN46Nffy02";
+const STRIPE_GUARD_LINK = "https://buy.stripe.com/3cI6oGfwmddUb0t8n3ffy03";
 const SUBSCRIPTION_CURRENT_PLAN = {
   // Tizle Software — the first client on Guard's road.
   "3266a533-1a5f-49ef-8b08-d2aa59d619a5": "guard",
@@ -4552,16 +4737,15 @@ const SUBSCRIPTION_PLANS = [
     ],
   },
   {
-    id: "guard", name: "EPS Guard", price: "$33.50/month",
+    id: "guard", name: "EPS Guard", price: "$22.50/month",
     switchLabel: "Switch to Guard", link: STRIPE_GUARD_LINK,
     bullets: [
       "Everything in Core",
-      "Your fleet watched around the clock",
-      "A phone that stops, never starts, or misses a shuffle gets restarted or moved to the next session on its own",
-      "Battery warnings caught before a phone dies",
-      "You're only contacted when it's something the Watchman can't fix — internet out, or a phone locked",
-      "A weekly fleet report on your dashboard",
-      "Nothing to install or set up on your end",
+      "Supabase usage covered",
+      "The Watchman setup provided — the playbook, and a door keyed to your fleet alone",
+      "Your Watchman runs on your own Muse, checking your fleet every minute",
+      "It fixes problems as they happen and reaches you only when it can't — internet out, or a phone locked",
+      "Your watch cost and problems, in dollars, on your Usage page",
     ],
   },
 ];
