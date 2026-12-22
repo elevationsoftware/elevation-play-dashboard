@@ -3762,6 +3762,26 @@ function countMonthLabel(isoMonth) {
   return COUNT_MONTH_NAMES[m - 1] + " " + parts[0];
 }
 
+// The month's own start and end dates, in plain words —
+// a count always names the day it started (Anthony,
+// December 22, 2026: a day count out of the month with no
+// starting date is a poor design).
+function countMonthStartLabel(isoMonth) {
+  const parts = String(isoMonth || "").split("-");
+  const m = parseInt(parts[1], 10);
+  if (!parts[0] || !(m >= 1 && m <= 12)) return "";
+  return COUNT_MONTH_NAMES[m - 1] + " 1, " + parts[0];
+}
+
+function countMonthEndLabel(isoMonth) {
+  const parts = String(isoMonth || "").split("-");
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (!(y > 0) || !(m >= 1 && m <= 12)) return "";
+  const last = new Date(y, m, 0).getDate();
+  return COUNT_MONTH_NAMES[m - 1] + " " + last + ", " + y;
+}
+
 function countCurrentMonthKey() {
   const now = new Date();
   return now.getFullYear() + "-" +
@@ -3863,7 +3883,8 @@ function renderCountDial(months, rates) {
     pct = prevCombined > 0
       ? Math.min(100, (curCombined / prevCombined) * 100) : 100;
     caption = countMonthLabel(key + "-01") + " so far — " +
-      countMoney(curCombined) + " estimated, against " +
+      countMoney(curCombined) + " estimated since " +
+      countMonthStartLabel(key + "-01") + ", against " +
       countMonthLabel(previous.month) + "'s full month at " +
       countMoney(prevCombined) + ".";
   } else {
@@ -3874,7 +3895,8 @@ function renderCountDial(months, rates) {
       (now.getHours() * 3600 + now.getMinutes() * 60 +
        now.getSeconds()) / 86400;
     pct = Math.min(100, (elapsed / daysInMonth) * 100);
-    caption = "No earlier month yet — the dial fills as " +
+    caption = "No earlier month yet — this count started " +
+      countMonthStartLabel(key + "-01") + ", and the dial fills as " +
       countMonthLabel(key + "-01") + " goes by (" +
       now.getDate() + " of " + daysInMonth + " days in).";
   }
@@ -3919,8 +3941,10 @@ function renderCountMonth(month, prev, rates, open) {
   const isCurrent = String(month.month).slice(0, 7) ===
     countCurrentMonthKey();
   wrap.appendChild(reportEl("summary", null,
-    countMonthLabel(month.month) +
-    (isCurrent ? " — current month" : "")));
+    countMonthLabel(month.month) + " — " +
+    countMonthStartLabel(month.month) + " to " +
+    countMonthEndLabel(month.month) +
+    (isCurrent ? " · current month" : "")));
   const est = countEstimate(month, rates);
 
   // The month itself, as a table: one row per source,
