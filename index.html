@@ -739,6 +739,7 @@
         <div class="cn-head" id="clientNoticesHead">NOTICES FROM ELEVATION SOFTWARE</div>
         <div id="clientNoticesList"></div>
         <div id="clientNoticesLine" class="cmd-line"></div>
+      </div>
       <div id="noticeCtl" class="notice-ctl" hidden>
         <div class="nc-head">UPDATE NOTICE</div>
         <div id="noticeResults"></div>
@@ -5101,6 +5102,9 @@ function renderClientNotices(board) {
   const notices = (board && board.notices) || [];
   if (!notices.length) { section.hidden = true; return; }
   const isOwner = board.scope === "owner";
+  // Anthony's ruling (December 22, 2026): the board is the
+  // client's surface — it never stands on the owner's page.
+  if (isOwner) { section.hidden = true; return; }
   if (head) {
     head.textContent = isOwner
       ? "CLIENT NOTICES — OPEN"
