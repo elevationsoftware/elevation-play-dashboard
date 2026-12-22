@@ -2449,27 +2449,7 @@ function usageCycleBounds() {
 // not know the system at all. The figures are the standing
 // picture for the period named in the panel, set when the
 // panel is written, never computed live.
-const WATCH_PANELS = {
-  // Tizle Software — the watch ran on Elevation's account
-  // December 14–22, 2026 and stands off since December 22,
-  // 2026. Coverage now runs on the event-driven system:
-  // EPS fixes problems on each device itself, Supabase
-  // monitors the fleet, and anything EPS cannot fix is
-  // escalated to Elevation Software. Panel wording updated
-  // December 22, 2026 (evening) at Anthony's direction.
-  "3266a533-1a5f-49ef-8b08-d2aa59d619a5": {
-    head: "YOUR FLEET WATCH",
-    status: "The standing fleet watch ended on December 22, 2026. Your fleet is now covered by the updated EPS system described below.",
-    costHead: "WHAT IT COST — DECEMBER 14–22",
-    cost: [
-      "Your watch fee was $15.",
-      "Your fleet's watch used about $30 worth of tokens at pack prices in nine days — the token packs bought for it came to $16, paid from your watch budget.",
-      "At one-minute checks, a month at that pace runs about $115 at pack prices."
-    ],
-    nextHead: "WHAT HAPPENS NEXT",
-    next: "EPS now fixes problems on each device itself, the moment they happen. Supabase monitors your fleet around the clock, and anything EPS cannot fix is escalated to Elevation Software. Your fleet's problems, by phone and by kind, are recorded on your Fleet Report page. To receive this coverage, please install EPS 1.0.30 on all five devices."
-  }
-};
+const WATCH_PANELS = {};
 function watchPanelHtml(orgId) {
   const p = WATCH_PANELS[orgId];
   if (!p) return "";
