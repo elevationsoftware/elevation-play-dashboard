@@ -2403,8 +2403,8 @@ const WATCH_PANELS = {
     costHead: "WHAT IT COST — DECEMBER 14–22",
     cost: [
       "Your watch fee was $15.",
-      "Your fleet used about $30 of coverage in nine days.",
-      "At one-minute checks, a month at that pace costs about $115."
+      "Your fleet's watch used about $30 worth of tokens at pack prices in nine days — the token packs bought for it came to $16, paid from your watch budget.",
+      "At one-minute checks, a month at that pace runs about $115 at pack prices."
     ],
     nextHead: "WHAT HAPPENS NEXT",
     next: "Your watch moves to your own Muse account. Once your fleet is set up right and your Muse is connected, your watch runs there — and you see its work and its cost right here."
@@ -4209,10 +4209,14 @@ async function loadMonthlyCount() {
 // the current week stands open, past weeks fold shut.
 // Each week carries the same three blocks, scoped to
 // that week:
-//   WATCH COST — the tokens the watchman spent watching
-//     this organization's fleet, in dollars at the
-//     verified rate ($8 per 500 million tokens —
-//     Anthony's purchase screen, December 22, 2026).
+//   WATCH COST — the token count, and the one money
+//     line. Priced at the verified rate ($8 per 500
+//     million tokens — Anthony's purchase screen,
+//     December 22, 2026) tokens are a value at pack
+//     prices, never money spent: the owner's money
+//     line is his extra spent, $0 (his watch runs
+//     inside his $16 plan); a client's stands labeled
+//     "at pack prices."
 //     The daily rows land nightly (on Motion's side from
 //     the token log's measured day, through the writer
 //     script in ~/workspace/token-usage; on a client's
@@ -4220,12 +4224,17 @@ async function loadMonthlyCount() {
 //   CHECK-INS — this organization's counted check-ins
 //     (eps.usage_daily, one row per organization per
 //     day), summed for the week or the month off those
-//     day rows.
-//   PROBLEMS — the problems the watch handled, per phone
-//     and per kind, from the daily rows the fleet log's
-//     nightly compile reports. A problem can count under
-//     two kinds, so the page says so wherever kinds are
-//     listed — the kinds never add up to the total.
+//     day rows. One number.
+//   PROBLEMS — two tables only: by phone, and by kind,
+//     from the daily rows the fleet log's nightly
+//     compile reports. (A problem can count under two
+//     kinds, so the kinds can add up past the total.)
+// Week fold heads carry their week's headline numbers
+// (tokens · check-ins · problems), so a month scans
+// without opening a fold. The page carries no
+// explanatory prose (Anthony's redesign, December 22,
+// 2026): labels and numbers only — if a fact is not a
+// number or a label, it does not stand here.
 // A standing HISTORY period (today: the measured
 // December 14–22, 2026 window, whose day-by-day problem
 // rows were never kept in this shape) stands inside its
@@ -4234,11 +4243,10 @@ async function loadMonthlyCount() {
 // total is never split across weeks, because splitting
 // it would invent numbers.
 // On the OWNER's page alone, above the month menu, the
-// shared Supabase figure stands: the whole account's
-// check-ins this billing cycle against the project
-// invocation limit, labeled shared in plain words — one
-// pool, never split by company, because the project
-// does not split.
+// shared Supabase figure stands as one line: the whole
+// account's check-ins this billing cycle against the
+// project invocation limit — one pool, never split by
+// company, because the project does not split.
 //
 // The day rows are Eastern days, the frame the token
 // log and the watch log keep; the page's weeks (Monday
@@ -4311,21 +4319,83 @@ function usageSumCheckins(days, bounds) {
       ? sum + (Number(r.checkins) || 0) : sum, 0);
 }
 
-// The watch-cost sentence for one window (a week, or a
-// month at its head): dollars and tokens when the watch
-// spent; the off line when rows stand but nothing was
-// spent; no record when the window holds no rows at all.
-function usageWatchSentence(days, bounds) {
+// The three blocks every period shows (Anthony's
+// redesign, December 22, 2026): numbers in rows, labels
+// only — no sentence that explains instead of shows.
+// WATCH COST is the token count and the one money
+// line. The money line is worded by whose page it is
+// (Anthony's ledger): a token count priced at $8 per
+// 500 million is a VALUE at pack prices, never money
+// spent — the owner's watch runs inside his $16 plan
+// (extra spent $0); a client's dollars stand labeled
+// "at pack prices" so a value never reads as a bill.
+function usageWatchBlock(doc, bounds) {
+  const days = (doc && doc.watch_days) || [];
   const tokens = usageSumWatch(days, bounds);
+  let html = "<div class='rc-sec'>WATCH COST</div>";
+  html += "<div class='rc-line'>" + countNum(tokens) +
+    " tokens</div>";
+  let money = null;
   if (tokens > 0) {
-    return countMoney(usageWatchDollars(tokens)) + " — " +
-      countNum(tokens) + " tokens spent watching " +
-      "your fleet.";
+    money = (doc && doc.scope) === "owner"
+      ? "Extra spent: $0 — your watch runs inside " +
+        "your $16 plan."
+      : "About " + countMoney(usageWatchDollars(tokens)) +
+        " at pack prices.";
+  } else if (usageHasWatch(days, bounds)) {
+    money = "$0 — the watch is off.";
   }
-  if (usageHasWatch(days, bounds)) {
-    return "$0.00 — the watch is off.";
+  if (money) {
+    html += "<div class='rc-line'>" + money + "</div>";
   }
-  return "No watch cost on record.";
+  return html;
+}
+
+function usageCheckinsBlock(doc, bounds) {
+  const days = (doc && doc.checkin_days) || null;
+  const n = days ? usageSumCheckins(days, bounds) : null;
+  return "<div class='rc-sec'>CHECK-INS</div>" +
+    "<div class='rc-line'>" +
+    (n != null ? countNum(n) : "UNKNOWN") + "</div>";
+}
+
+function usageProblemsBlock(sums) {
+  return "<div class='rc-sec'>PROBLEMS</div>" +
+    usageProblemTables(sums);
+}
+
+// A month head's problem sums: the month's daily rows
+// with its standing history periods folded in, so the
+// month's tables carry the whole month. (The history
+// sections below carry their own slice again; a week's
+// tables never carry history — a period total is never
+// split across weeks.)
+function usageMergeHistory(sums, history) {
+  const perUnit = {};
+  const perType = {};
+  let total = sums.total;
+  sums.perUnit.forEach(r => { perUnit[r.unit] = r.count; });
+  sums.perType.forEach(r => { perType[r.type] = r.count; });
+  (history || []).forEach(h => {
+    total += Number(h.total) || 0;
+    (h.per_unit || []).forEach(r => {
+      perUnit[r.unit] = (perUnit[r.unit] || 0) +
+        (Number(r.count) || 0);
+    });
+    (h.per_type || []).forEach(r => {
+      perType[r.type] = (perType[r.type] || 0) +
+        (Number(r.count) || 0);
+    });
+  });
+  return {
+    total,
+    perUnit: Object.keys(perUnit)
+      .sort(usageUnitCompare)
+      .map(u => ({ unit: u, count: perUnit[u] })),
+    perType: USAGE_PROBLEM_ORDER
+      .filter(t => perType[t])
+      .map(t => ({ type: t, count: perType[t] })),
+  };
 }
 
 // Root first, then the D-numbers by their number, then
@@ -4386,11 +4456,6 @@ function usageProblemTables(sums) {
     sums.perType.map(r => [
       USAGE_PROBLEM_LABELS[r.type] || r.type,
       countNum(r.count)]));
-  if (sums.perType.length) {
-    html += "<div class='rc-line'>One problem can count " +
-      "under two kinds, so the kinds add up to more " +
-      "than the total.</div>";
-  }
   return html;
 }
 
@@ -4437,53 +4502,22 @@ function usageMonthWeeks(monthKey) {
   return weeks;
 }
 
-// The three blocks for one week, as one string. A week
-// holding nothing at all folds to a single line.
+// The three blocks for one week, as one string.
 function usageWeekBody(doc, bounds) {
-  const watchDays = (doc && doc.watch_days) || [];
-  const problemDays = (doc && doc.problem_days) || [];
-  const checkinDays = (doc && doc.checkin_days) || null;
-  const sums = usageProblemSums(problemDays, bounds);
-  const checkins = checkinDays
-    ? usageSumCheckins(checkinDays, bounds) : null;
-  if (!usageHasWatch(watchDays, bounds) && !sums.total &&
-      !checkins) {
-    return "<div class='rc-line'>Nothing on record " +
-      "for this week.</div>";
-  }
-  let html = "<div class='rc-sec'>WATCH COST</div>";
-  html += "<div class='rc-line'>" +
-    usageWatchSentence(watchDays, bounds) + "</div>";
-  html += "<div class='rc-sec'>CHECK-INS</div>";
-  html += "<div class='rc-line'>" +
-    (checkins != null
-      ? countNum(checkins) + " check-ins."
-      : "UNKNOWN — the count could not be read.") + "</div>";
-  html += "<div class='rc-sec'>PROBLEMS</div>";
-  if (sums.total > 0) {
-    html += "<div class='rc-line'>" + countNum(sums.total) +
-      " problems.</div>";
-    html += usageProblemTables(sums);
-  } else {
-    html += "<div class='rc-line'>No problems on " +
-      "record for this week.</div>";
-  }
-  return html;
+  const sums = usageProblemSums(
+    (doc && doc.problem_days) || [], bounds);
+  return usageWatchBlock(doc, bounds) +
+    usageCheckinsBlock(doc, bounds) +
+    usageProblemsBlock(sums);
 }
 
-// One standing history period as a folding section: its
-// total stands whole, labeled with its days — never
-// split across the weeks it spans.
+// One standing history period as a folding section:
+// its label in the fold head, its two tables inside.
+// The total stands whole — never split across weeks.
 function usageHistoryHtml(h) {
   let html = "<details class='rc-week'><summary>" +
     usageEsc(String(h.label || "").toUpperCase()) +
     " — " + countNum(h.total) + " PROBLEMS</summary>";
-  html += "<div class='rc-line'>These problems are kept " +
-    "as one total for " + usageDayLabel(h.start) +
-    " to " + usageDayLabel(h.end) + " — the day-by-day " +
-    "rows were not kept for this stretch, so the total " +
-    "stands whole instead of being split across " +
-    "weeks.</div>";
   html += usageProblemTables({
     perUnit: h.per_unit || [],
     perType: h.per_type || [],
@@ -4521,20 +4555,17 @@ function usagePageHtml(doc, checkins, opts) {
     usageEsc((doc && doc.organization_name) || "YOUR COMPANY") +
     "</div>";
 
-  // The shared Supabase figure (the owner's page alone)
-  // stands above the month menu: it speaks for the
-  // current billing cycle, not for any month below.
+  // The shared Supabase figure (the owner's page
+  // alone): one line above the month menu — the whole
+  // account's check-ins this billing cycle against the
+  // project's limit, one shared pool, never split.
   if (checkins && checkins.shared !== undefined) {
-    html += "<div class='rc-sec'>SUPABASE — SHARED</div>";
-    html += "<div class='rc-line'>The Supabase project " +
-      "behind both companies is one shared pool — it " +
-      "does not split by company. Counted this cycle: " +
+    html += "<div class='rc-line'>SUPABASE — SHARED: " +
       (checkins.shared != null
-        ? countNum(checkins.shared) + " check-ins, against " +
-          "the project's " +
-          countNum(PROJECT_INVOCATION_LIMIT) +
-          " invocation limit."
-        : "UNKNOWN — the count could not be read.") +
+        ? countNum(checkins.shared) +
+          " check-ins counted this cycle · project limit " +
+          countNum(PROJECT_INVOCATION_LIMIT)
+        : "UNKNOWN") +
       "</div>";
   }
 
@@ -4549,33 +4580,18 @@ function usagePageHtml(doc, checkins, opts) {
       usageEsc(countMonthLabel(k + "-01")) + "</option>").join("") +
     "</select></div>";
 
-  // The month's own totals at its head — this month's
-  // days only, nothing carried in from any other month.
-  const monthWatch = usageSumWatch(watchDays, monthBounds);
-  const monthSums = usageProblemSums(problemDays, monthBounds);
-  const historyTotal = history.reduce(
-    (sum, h) => sum + (Number(h.total) || 0), 0);
-  const monthCheckins = checkinDays
-    ? usageSumCheckins(checkinDays, monthBounds) : null;
+  // The month's own totals at its head — the same
+  // three blocks as a week, this month's days only,
+  // with the month's standing history folded into its
+  // problem tables.
+  const monthSums = usageMergeHistory(
+    usageProblemSums(problemDays, monthBounds), history);
   html += "<div class='rc-sec'>" +
     usageEsc(countMonthLabel(monthKey + "-01").toUpperCase()) +
     "</div>";
-  html += "<div class='rc-line'>Watch cost: " +
-    usageWatchSentence(watchDays, monthBounds) + "</div>";
-  html += "<div class='rc-line'>Tokens are priced at " +
-    "$8 per 500 million — what additional tokens cost.</div>";
-  html += "<div class='rc-line'>Check-ins: " +
-    (monthCheckins != null
-      ? countNum(monthCheckins) + " check-ins."
-      : "UNKNOWN — the count could not be read.") + "</div>";
-  html += "<div class='rc-line'>Problems: " +
-    countNum(monthSums.total + historyTotal) + " problems.</div>";
-  history.forEach(h => {
-    html += "<div class='rc-line'>That count includes " +
-      countNum(h.total) + " problems kept as history (" +
-      usageEsc(h.label || "") + "), in its own section " +
-      "below.</div>";
-  });
+  html += usageWatchBlock(doc, monthBounds);
+  html += usageCheckinsBlock(doc, monthBounds);
+  html += usageProblemsBlock(monthSums);
 
   // The month's sections in chronological order: its
   // weeks, with its history periods standing where
@@ -4594,9 +4610,20 @@ function usagePageHtml(doc, checkins, opts) {
     }
     const w = s.week;
     const isCurrent = w.start <= today && today <= w.end;
+    // The fold head carries the week's headline numbers
+    // — tokens · check-ins · problems — so the month
+    // scans without opening a fold.
+    const wSums = usageProblemSums(problemDays, w);
+    const wCheckins = checkinDays
+      ? usageSumCheckins(checkinDays, w) : null;
     html += "<details class='rc-week'" +
       (isCurrent ? " open" : "") + "><summary>" +
       usageDayLabel(w.start) + " to " + usageDayLabel(w.end) +
+      " — " + countNum(usageSumWatch(watchDays, w)) +
+      " tokens · " +
+      (wCheckins != null ? countNum(wCheckins) : "UNKNOWN") +
+      " check-ins · " + countNum(wSums.total) +
+      " problems" +
       (isCurrent ? " · current week" : "") + "</summary>";
     html += usageWeekBody(doc, w);
     html += "</details>";
