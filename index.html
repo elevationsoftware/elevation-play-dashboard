@@ -4269,7 +4269,15 @@ async function loadMonthlyCount() {
 // Sunday weeks as folds of their own (the current week
 // open, the rest shut), with the month's standing
 // history periods standing as folds in their
-// chronological place among the weeks. NO REPETITION:
+// chronological place among the weeks. The fold list
+// inside a month is ONE chronological list of
+// non-overlapping periods: a history period replaces
+// every week fold it touches, and a week fold renders
+// only for the days no history period covers — a
+// partly covered week is clipped to its uncovered
+// days and labeled with those actual dates, so two
+// period systems never sit on top of each other.
+// NO REPETITION:
 // a level shows only its own summary — a month's fold
 // head carries the month's name and its total problem
 // count (the month's daily rows with its history folded
@@ -4284,7 +4292,14 @@ async function loadMonthlyCount() {
 // fold's kinds can add up past its total.) A standing
 // HISTORY period (today: the measured December 14–22,
 // 2026 window, whose day-by-day problem rows were never
-// kept in this shape) stands whole under its own label.
+// kept in this shape) stands whole under its own label,
+// and its days are covered by it: the nightly writer
+// compiles complete days, a period's own last days are
+// complete days too, and any daily rows that land on a
+// period's days are the same problems the period
+// already counts — the merge drops them before any
+// sum, so a period and the daily rows can never
+// double-count each other.
 // The section carries no explanatory prose: labels and
 // numbers only, in the page's one Title Case rule.
 // Both organizations see their own problems on their own
@@ -4340,12 +4355,14 @@ function usageDayLabel(isoDay) {
   return COUNT_MONTH_NAMES[m - 1] + " " + d + ", " + y;
 }
 
-// A month's problem sums: the month's daily rows with
-// its standing history periods folded in, so the
-// month's fold head carries the whole month as one
-// total. (The history folds below carry their own slice
-// again; a week's tables never carry history — a period
-// total is never split across weeks.)
+// A month's problem sums: the month's daily rows —
+// the caller passes only rows on days no history
+// period covers — with its standing history periods
+// folded in, so the month's fold head carries the
+// whole month as one total. (The history folds below
+// carry their own slice again; a week's tables never
+// carry history — a period total is never split
+// across weeks.)
 function usageMergeHistory(sums, history) {
   const perUnit = {};
   const perType = {};
@@ -4449,17 +4466,81 @@ function usageProblemsBlock(sums) {
     usageProblemTables(sums);
 }
 
+// True when a day falls inside one of the document's
+// standing history periods. A history period covers
+// its days whole: daily rows on those days are the
+// same problems the period already counts, never a
+// second helping.
+function usageDayInHistory(history, dayIso) {
+  return (history || []).some(h => h &&
+    String(h.start || "") <= dayIso &&
+    dayIso <= String(h.end || ""));
+}
+
+// The daily rows any sum may count: every row whose
+// day stands outside all history periods. The merge
+// rule lives here, once — the month totals, the week
+// folds, and the month list all read the same rows.
+function usageVisibleProblemDays(doc) {
+  const history = (doc && doc.problem_history) || [];
+  return ((doc && doc.problem_days) || [])
+    .filter(r => r && !usageDayInHistory(history, String(r.day || "")));
+}
+
+// The day after an ISO day, in the same shape.
+function usageNextDay(isoDay) {
+  const p = String(isoDay || "").split("-");
+  const d = new Date(+p[0], +p[1] - 1, +p[2]);
+  d.setDate(d.getDate() + 1);
+  return usageDayIso(d);
+}
+
+// The Monday of the Monday–Sunday week an ISO day
+// falls in — the key two days share when they stand
+// in the same calendar week.
+function usageMondayOf(isoDay) {
+  const p = String(isoDay || "").split("-");
+  const d = new Date(+p[0], +p[1] - 1, +p[2]);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return usageDayIso(d);
+}
+
+// One calendar week's uncovered stretches: the runs of
+// consecutive days inside the week that no history
+// period covers. A fully covered week yields no runs
+// and renders no fold; a partly covered week yields
+// folds labeled with the runs' actual dates.
+function usageWeekRuns(week, history) {
+  const runs = [];
+  let runStart = null;
+  let prev = null;
+  for (let day = week.start; day <= week.end;
+       day = usageNextDay(day)) {
+    if (usageDayInHistory(history, day)) {
+      if (runStart) {
+        runs.push({ start: runStart, end: prev });
+        runStart = null;
+      }
+    } else {
+      if (!runStart) runStart = day;
+      prev = day;
+    }
+  }
+  if (runStart) runs.push({ start: runStart, end: prev });
+  return runs;
+}
+
 // The months the problems section folds: every month
-// the document's problem rows or history periods
-// touch, plus the current month — newest first. Months
-// generate from the rows themselves; no period is ever
-// seeded by hand.
+// the document's countable problem rows or history
+// periods touch, plus the current month — newest
+// first. Months generate from the rows themselves; no
+// period is ever seeded by hand.
 function reportProblemMonths(doc, todayIso) {
   const set = {};
   const add = iso => {
     if (iso) set[String(iso).slice(0, 7)] = true;
   };
-  ((doc && doc.problem_days) || []).forEach(r => add(r && r.day));
+  usageVisibleProblemDays(doc).forEach(r => add(r.day));
   ((doc && doc.problem_history) || []).forEach(h => add(h && h.start));
   add(todayIso || usageDayIso(new Date()));
   return Object.keys(set).sort().reverse();
@@ -4542,15 +4623,18 @@ function usageBarHtml(shared) {
 // month) and the day the page is read (default today).
 // The ladder: the section headline, then one fold per
 // month — the fold head carries the month's name and
-// its whole total (daily rows plus standing history),
-// and the month level holds no tables — then, inside
-// each month, its week folds and history folds in
-// chronological order, each carrying its own tables.
+// its whole total (standing history plus the daily
+// rows on days no history period covers), and the
+// month level holds no tables — then, inside each
+// month, one chronological list of non-overlapping
+// periods: history folds standing whole, and week
+// folds clipped to each week's uncovered days, each
+// carrying its own tables.
 function reportProblemsHtml(doc, opts) {
   const today = (opts && opts.today) ||
     usageDayIso(new Date());
   const openMonth = (opts && opts.month) || today.slice(0, 7);
-  const problemDays = (doc && doc.problem_days) || [];
+  const problemDays = usageVisibleProblemDays(doc);
   const allHistory = (doc && doc.problem_history) || [];
 
   let html = "<div class='rc-sec-head'>Problems</div>";
@@ -4571,8 +4655,10 @@ function reportProblemsHtml(doc, opts) {
         parseInt(monthKey.slice(5, 7), 10), 0)),
     };
     // The month's whole count, stated once, in its fold
-    // head: the month's daily rows with its standing
-    // history folded in. No tables at the month level.
+    // head: its standing history plus the month's daily
+    // rows on uncovered days — a day inside a history
+    // period is counted by the period alone. No tables
+    // at the month level.
     const monthSums = usageMergeHistory(
       usageProblemSums(problemDays, monthBounds), history);
     html += "<details class='rc-month'" +
@@ -4581,13 +4667,26 @@ function reportProblemsHtml(doc, opts) {
       " — " + countNum(monthSums.total) +
       usageProblemWord(monthSums.total) + "</summary>";
 
-    // The month's sections in chronological order: its
-    // weeks, with its history periods standing where
-    // their days fall. The current week stands open;
-    // every other section folds shut.
-    const sections = usageMonthWeeks(monthKey)
-      .map(w => ({ start: w.start, kind: 0, week: w }))
-      .concat(history.map(h => ({ start: h.start, kind: 1, hist: h })));
+    // The month's sections: one chronological list of
+    // non-overlapping periods. Its history periods
+    // stand where their days fall, whole; its weeks
+    // render only as their uncovered stretches, each
+    // labeled with the stretch's actual dates — a week
+    // a period covers whole leaves no fold at all. The
+    // stretch standing in today's calendar week stands
+    // open and carries the current-week mark (today
+    // itself may stand inside a history period; the
+    // mark follows the week, not the day); every other
+    // section folds shut.
+    const sections = [];
+    usageMonthWeeks(monthKey).forEach(w => {
+      usageWeekRuns(w, allHistory).forEach(run => {
+        sections.push({ start: run.start, kind: 0, run });
+      });
+    });
+    history.forEach(h => {
+      sections.push({ start: h.start, kind: 1, hist: h });
+    });
     sections.sort((a, b) =>
       String(a.start).localeCompare(String(b.start)) ||
       (a.kind - b.kind));
@@ -4596,18 +4695,23 @@ function reportProblemsHtml(doc, opts) {
         html += usageHistoryHtml(s.hist);
         return;
       }
-      const w = s.week;
-      const isCurrent = w.start <= today && today <= w.end;
-      // The fold head carries the week's problem total,
-      // so the month scans without opening a fold.
-      const wSums = usageProblemSums(problemDays, w);
+      const run = s.run;
+      const isCurrent =
+        usageMondayOf(run.start) === usageMondayOf(today);
+      // The fold head carries the stretch's problem
+      // total, so the month scans without opening a
+      // fold.
+      const rSums = usageProblemSums(problemDays, run);
       html += "<details class='rc-week'" +
         (isCurrent ? " open" : "") + "><summary>" +
-        usageDayLabel(w.start) + " to " + usageDayLabel(w.end) +
-        " — " + countNum(wSums.total) +
-        usageProblemWord(wSums.total) +
+        (run.start === run.end
+          ? usageDayLabel(run.start)
+          : usageDayLabel(run.start) + " to " +
+            usageDayLabel(run.end)) +
+        " — " + countNum(rSums.total) +
+        usageProblemWord(rSums.total) +
         (isCurrent ? " · current week" : "") + "</summary>";
-      html += usageProblemTables(wSums);
+      html += usageProblemTables(rSums);
       html += "</details>";
     });
     html += "</details>";
