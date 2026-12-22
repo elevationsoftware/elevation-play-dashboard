@@ -711,6 +711,7 @@
       <div id="reportCtl" class="report-ctl" hidden>
         <div class="rc-head">FLEET REPORT</div>
         <div id="reportList"></div>
+        <div id="reportProblems"></div>
         <div id="reportLine" class="cmd-line"></div>
       </div>
     </div>
@@ -2420,11 +2421,11 @@ function watchPanelHtml(orgId) {
     "<div class='wp-sub'>" + p.nextHead + "</div>" +
     "<div class='wp-line'>" + p.next + "</div>" +
     // The panel stays the short summary (December 22,
-    // 2026): the full picture — watch cost, check-ins,
-    // and problems, kept current — stands on the Usage
-    // page, and the panel points there.
-    "<div class='wp-line'>The full picture — watch cost, " +
-    "check-ins, and problems — stands on the Usage page.</div>";
+    // 2026): the full picture of the fleet's problems,
+    // kept current, stands on the Fleet Report page,
+    // and the panel points there.
+    "<div class='wp-line'>The full picture of your " +
+    "fleet's problems stands on the Fleet Report page.</div>";
 }
 
 async function loadFleet(user) {
@@ -2729,6 +2730,15 @@ async function loadFleet(user) {
   // unchanged; only the menu item is gated here.
   const subsNavBtn = document.getElementById("subsNavBtn");
   if (subsNavBtn) subsNavBtn.hidden = !seesRoot;
+  // The USAGE menu item is the operator's alone too
+  // (Anthony, December 22, 2026 — the restructure): the
+  // minimized Usage page is the company's own Supabase
+  // bar, a company figure, so the item stands in
+  // Anthony's menu and in no client's. The page and the
+  // read behind it are unchanged; only the menu item is
+  // gated here, the way Subscriptions' is above.
+  const usageNavBtn = document.getElementById("usageNavBtn");
+  if (usageNavBtn) usageNavBtn.hidden = !seesRoot;
   fleetReportsForOwner = seesRoot;
   loadFleetReports();
   // A restored Clients view must never strand an account that
@@ -2736,6 +2746,12 @@ async function loadFleet(user) {
   // to the fleet — e.g. the owner viewed Clients, signed out,
   // and a client account signed in on the same browser.
   if (clientOrgIds.size === 0 && currentView === "clients") setView("fleet");
+  // The same courtesy for the Usage view (December 22,
+  // 2026): a restored Usage view must never strand a
+  // client account on a page its menu does not carry —
+  // the owner viewed Usage, signed out, and a client
+  // account signed in on the same browser.
+  if (!seesRoot && currentView === "usage") setView("fleet");
   // The SUBSCRIPTIONS page stands on every account — a
   // client sees its own organization's plan; the owner
   // account sees the mirror (see renderSubscriptions). It
@@ -2750,14 +2766,17 @@ async function loadFleet(user) {
   // counts). A failed read leaves the page standing with
   // its line saying so.
   loadMonthlyCount();
-  // THE USAGE page stands on every account the same way —
-  // the view function scopes the page to the caller's own
-  // organization (December 22, 2026). It loads with the
-  // fleet, like the Count; a failed read leaves the page
-  // standing with its line saying so. The fleet's own
-  // organization list rides along for the shared
-  // check-in figure (the render loop below has not run
-  // yet at this point in the load).
+  // THE USAGE READ loads with the fleet, like the Count
+  // (December 22, 2026; restructured the same day): the
+  // view function scopes the document to the caller's own
+  // organization, and the one read feeds two surfaces —
+  // the owner's minimized Usage page (the Supabase bar,
+  // owner accounts alone) and the PROBLEMS section on
+  // every account's Fleet Report page. A failed read
+  // leaves both standing with their lines saying so. The
+  // fleet's own organization list rides along for the
+  // shared check-in figure (the render loop below has
+  // not run yet at this point in the load).
   loadUsage(fleets.map(o => o.id));
   // The Count page's update line starts hidden on every
   // load; the organization pass below raises it only for a
@@ -4187,76 +4206,68 @@ async function loadMonthlyCount() {
 }
 
 // --- USAGE -------------------------------------------------
-// The Usage page (Anthony's direction, December 22,
-// 2026; the structure revised the same day, after he saw
-// the first build live): one page per organization
-// carrying what the watch costs, the check-ins, and the
-// problems. It stands beside the Count in the menu and
-// mirrors it in spirit: the page renders only what
-// eps-usage-view returns, and the caller-scoped definer
-// behind it (eps.usage_page_for_caller, migrations
-// 20261222010000 and 20261222030000) decides whose page
-// those figures are, so a client account sees its own
-// organization's page and nothing of Elevation's.
+// Two surfaces render off the one caller-scoped document
+// eps-usage-view returns (the definer behind it,
+// eps.usage_page_for_caller, migrations 20261222010000
+// and 20261222030000, decides whose figures those are, so
+// a client account's document carries its own
+// organization's figures and nothing of Elevation's):
 //
-// THE SHAPE (Anthony's revision): the page stands MONTH
-// BY MONTH — nothing piles up on one screen forever. A
-// month is picked from the month menu at the top; each
-// month is a sealed record — December is never replaced
-// by January and never bleeds into it. The month's own
-// totals stand at its head. Inside the month, its WEEKS
-// stand as folding sections (the Count's rc-week dress):
-// the current week stands open, past weeks fold shut.
-// Each week carries the same three blocks, scoped to
-// that week:
-//   WATCH COST — the token count, and the one money
-//     line. Priced at the verified rate ($8 per 500
-//     million tokens — Anthony's purchase screen,
-//     December 22, 2026) tokens are a value at pack
-//     prices, never money spent: the owner's money
-//     line is his extra spent, $0 (his watch runs
-//     inside his $16 plan); a client's stands labeled
-//     "at pack prices."
-//     The daily rows land nightly (on Motion's side from
-//     the token log's measured day, through the writer
-//     script in ~/workspace/token-usage; on a client's
-//     side from its own watchman's report, once it runs).
-//   CHECK-INS — this organization's counted check-ins
-//     (eps.usage_daily, one row per organization per
-//     day), summed for the week or the month off those
-//     day rows. One number.
-//   PROBLEMS — two tables only: by phone, and by kind,
-//     from the daily rows the fleet log's nightly
-//     compile reports. (A problem can count under two
-//     kinds, so the kinds can add up past the total.)
-// Week fold heads carry their week's headline numbers
-// (tokens · check-ins · problems), so a month scans
-// without opening a fold. The page carries no
-// explanatory prose (Anthony's redesign, December 22,
-// 2026): labels and numbers only — if a fact is not a
-// number or a label, it does not stand here.
-// A standing HISTORY period (today: the measured
-// December 14–22, 2026 window, whose day-by-day problem
-// rows were never kept in this shape) stands inside its
-// month as its own folding section, in its chronological
-// place among the weeks, labeled with its days: a period
-// total is never split across weeks, because splitting
-// it would invent numbers.
-// On the OWNER's page alone, above the month menu, the
-// shared Supabase figure stands as one line: the whole
-// account's check-ins this billing cycle against the
-// project invocation limit — one pool, never split by
-// company, because the project does not split.
+// THE USAGE PAGE, MINIMIZED (Anthony's direction,
+// December 22, 2026 — the restructure): the AI watch is
+// being replaced by EPS fixing itself and a watcher on
+// the back end, so the watch's token cost falls to
+// nearly nothing and a page tracking it is pointless.
+// The owner's Usage page now carries ONE thing — the
+// Supabase bar: the whole account's counted check-ins
+// this billing cycle against the project's 2,000,000
+// invocation limit, numbers printed on it, in the bar
+// form that stood on the fleet card before the figures
+// moved (restored here). It stands on the OWNER's page
+// alone: a client account's menu carries no Usage item
+// at all, and a client document never renders here —
+// the Supabase figure is a company figure, Anthony's to
+// keep up with, not a client's. No month menu stands on
+// the page: the bar is a current-cycle figure, not a
+// monthly one. The page title and the bar — nothing
+// else.
 //
-// The day rows are Eastern days, the frame the token
-// log and the watch log keep; the page's weeks (Monday
-// through Sunday) and months are read off those dates.
-// A month's weeks are the Monday–Sunday weeks that touch
-// it, and a week section inside a month counts only that
-// month's own days — the days at a month's edge belong
-// to their own month, which is what seals each month.
-const USAGE_TOKEN_PACK_TOKENS = 500000000;
-const USAGE_TOKEN_PACK_DOLLARS = 8;
+// THE PROBLEMS, ON THE FLEET REPORT PAGE: problems are
+// operational, not cost data, so they moved to the page
+// whose rhythm is the fleet's weeks. The section stands
+// under the weekly reports, month by month the way the
+// Usage page's problems did: a month menu at its head,
+// the month's own totals under it, and inside the month
+// its Monday–Sunday weeks as folding sections (the
+// Count's rc-week dress) — the current week open, past
+// weeks shut, each fold head carrying the week's problem
+// total, so a month scans without opening a fold.
+// PROBLEMS ONLY: two tables, by phone and by kind. (A
+// problem can count under two kinds, so the kinds can
+// add up past the total.) The month's head folds its
+// standing history periods into its tables, so the
+// month carries its whole count; a week's tables never
+// carry history — a period total is never split across
+// weeks, because splitting it would invent numbers. A
+// standing HISTORY period (today: the measured December
+// 14–22, 2026 window, whose day-by-day problem rows were
+// never kept in this shape) stands inside its month as
+// its own folding section, in its chronological place
+// among the weeks, labeled with its days. The section
+// carries no explanatory prose: labels and numbers only.
+// Both organizations see their own problems on their own
+// Fleet Report page — the read scopes the document the
+// way it always has.
+//
+// The back-end store and its nightly writers are
+// untouched by the restructure: the rows keep flowing;
+// only the presentation moved. The day rows are Eastern
+// days; the weeks (Monday through Sunday) and months are
+// read off those dates. A month's weeks are the
+// Monday–Sunday weeks that touch it, and a week section
+// inside a month counts only that month's own days —
+// the days at a month's edge belong to their own month,
+// which is what seals each month.
 const USAGE_PROBLEM_LABELS = {
   never_started: "Music never started",
   dispatch_failure: "Dispatch failure",
@@ -4295,73 +4306,6 @@ function usageDayLabel(isoDay) {
     return String(isoDay || "");
   }
   return COUNT_MONTH_NAMES[m - 1] + " " + d + ", " + y;
-}
-
-function usageWatchDollars(tokens) {
-  return (Number(tokens) || 0) * USAGE_TOKEN_PACK_DOLLARS /
-    USAGE_TOKEN_PACK_TOKENS;
-}
-
-function usageSumWatch(days, bounds) {
-  return (days || []).reduce((sum, r) =>
-    (r && r.day >= bounds.start && r.day <= bounds.end)
-      ? sum + (Number(r.tokens) || 0) : sum, 0);
-}
-
-function usageHasWatch(days, bounds) {
-  return (days || []).some(r =>
-    r && r.day >= bounds.start && r.day <= bounds.end);
-}
-
-function usageSumCheckins(days, bounds) {
-  return (days || []).reduce((sum, r) =>
-    (r && r.day >= bounds.start && r.day <= bounds.end)
-      ? sum + (Number(r.checkins) || 0) : sum, 0);
-}
-
-// The three blocks every period shows (Anthony's
-// redesign, December 22, 2026): numbers in rows, labels
-// only — no sentence that explains instead of shows.
-// WATCH COST is the token count and the one money
-// line. The money line is worded by whose page it is
-// (Anthony's ledger): a token count priced at $8 per
-// 500 million is a VALUE at pack prices, never money
-// spent — the owner's watch runs inside his $16 plan
-// (extra spent $0); a client's dollars stand labeled
-// "at pack prices" so a value never reads as a bill.
-function usageWatchBlock(doc, bounds) {
-  const days = (doc && doc.watch_days) || [];
-  const tokens = usageSumWatch(days, bounds);
-  let html = "<div class='rc-sec'>WATCH COST</div>";
-  html += "<div class='rc-line'>" + countNum(tokens) +
-    " tokens</div>";
-  let money = null;
-  if (tokens > 0) {
-    money = (doc && doc.scope) === "owner"
-      ? "Extra spent: $0 — your watch runs inside " +
-        "your $16 plan."
-      : "About " + countMoney(usageWatchDollars(tokens)) +
-        " at pack prices.";
-  } else if (usageHasWatch(days, bounds)) {
-    money = "$0 — the watch is off.";
-  }
-  if (money) {
-    html += "<div class='rc-line'>" + money + "</div>";
-  }
-  return html;
-}
-
-function usageCheckinsBlock(doc, bounds) {
-  const days = (doc && doc.checkin_days) || null;
-  const n = days ? usageSumCheckins(days, bounds) : null;
-  return "<div class='rc-sec'>CHECK-INS</div>" +
-    "<div class='rc-line'>" +
-    (n != null ? countNum(n) : "UNKNOWN") + "</div>";
-}
-
-function usageProblemsBlock(sums) {
-  return "<div class='rc-sec'>PROBLEMS</div>" +
-    usageProblemTables(sums);
 }
 
 // A month head's problem sums: the month's daily rows
@@ -4459,19 +4403,25 @@ function usageProblemTables(sums) {
   return html;
 }
 
-// The months the menu offers: every month any of the
-// document's day rows or history periods touches, plus
-// the current month — newest first. Months generate
-// from the rows themselves; no period is ever seeded
-// by hand.
-function usageMonths(doc, todayIso) {
+// The PROBLEMS block: the section head's word and the
+// two tables — nothing else (the redesign's rule:
+// labels and numbers only).
+function usageProblemsBlock(sums) {
+  return "<div class='rc-sec'>PROBLEMS</div>" +
+    usageProblemTables(sums);
+}
+
+// The months the problems menu offers: every month the
+// document's problem rows or history periods touch,
+// plus the current month — newest first. Months
+// generate from the rows themselves; no period is ever
+// seeded by hand.
+function reportProblemMonths(doc, todayIso) {
   const set = {};
   const add = iso => {
     if (iso) set[String(iso).slice(0, 7)] = true;
   };
-  ((doc && doc.watch_days) || []).forEach(r => add(r && r.day));
   ((doc && doc.problem_days) || []).forEach(r => add(r && r.day));
-  ((doc && doc.checkin_days) || []).forEach(r => add(r && r.day));
   ((doc && doc.problem_history) || []).forEach(h => add(h && h.start));
   add(todayIso || usageDayIso(new Date()));
   return Object.keys(set).sort().reverse();
@@ -4502,15 +4452,6 @@ function usageMonthWeeks(monthKey) {
   return weeks;
 }
 
-// The three blocks for one week, as one string.
-function usageWeekBody(doc, bounds) {
-  const sums = usageProblemSums(
-    (doc && doc.problem_days) || [], bounds);
-  return usageWatchBlock(doc, bounds) +
-    usageCheckinsBlock(doc, bounds) +
-    usageProblemsBlock(sums);
-}
-
 // One standing history period as a folding section:
 // its label in the fold head, its two tables inside.
 // The total stands whole — never split across weeks.
@@ -4525,22 +4466,46 @@ function usageHistoryHtml(h) {
   return html + "</details>";
 }
 
-// The whole page as one string: pure in its inputs, so
-// it can be proven in Node with sample documents for
-// both organizations (see USAGE-PAGE.md). checkins is
-// { shared }: the whole account's cycle count, passed
-// only on the owner's page (null renders UNKNOWN there,
-// undefined leaves the block off entirely). opts is
-// { month, today }: the picked month ("YYYY-MM") and
-// the day the page is read — both default to the real
-// current month and today.
-function usagePageHtml(doc, checkins, opts) {
+// The owner's minimized Usage page as one string: the
+// Supabase bar and nothing else — the whole account's
+// counted check-ins this billing cycle against the
+// project's invocation limit, the numbers printed on
+// the bar, in the fleet card's old bar form (.usage /
+// .usage-line / .usage-bar / .usage-fill). shared is the
+// cycle count: a number renders the bar; null renders
+// UNKNOWN (a failed count is never understated as a
+// partial sum — the Part 4 rule); undefined leaves the
+// page empty (no count was asked for).
+function usageBarHtml(shared) {
+  if (shared === undefined) return "";
+  if (shared == null) {
+    return "<div class='usage'>" +
+      "<div class='usage-line'>SUPABASE — UNKNOWN</div>" +
+      "<div class='usage-bar'></div></div>";
+  }
+  const pct = Math.min(100,
+    (Number(shared) / PROJECT_INVOCATION_LIMIT) * 100);
+  return "<div class='usage'>" +
+    "<div class='usage-line'>SUPABASE — " +
+    countNum(shared) + " of " +
+    countNum(PROJECT_INVOCATION_LIMIT) +
+    " invocations counted this cycle</div>" +
+    "<div class='usage-bar'><div class='usage-fill' " +
+    "style='width:" + pct.toFixed(2) + "%'></div></div></div>";
+}
+
+// The Fleet Report page's PROBLEMS section as one
+// string: pure in its inputs, so it can be proven in
+// Node with sample documents for both organizations
+// (see USAGE-PAGE.md). opts is { month, today }: the
+// picked month ("YYYY-MM") and the day the page is
+// read — both default to the real current month and
+// today.
+function reportProblemsHtml(doc, opts) {
   const today = (opts && opts.today) ||
     usageDayIso(new Date());
   const monthKey = (opts && opts.month) || today.slice(0, 7);
-  const watchDays = (doc && doc.watch_days) || [];
   const problemDays = (doc && doc.problem_days) || [];
-  const checkinDays = (doc && doc.checkin_days) || null;
   const history = ((doc && doc.problem_history) || [])
     .filter(h => h && String(h.start || "").slice(0, 7) === monthKey)
     .sort((a, b) => String(a.start).localeCompare(String(b.start)));
@@ -4551,47 +4516,28 @@ function usagePageHtml(doc, checkins, opts) {
       parseInt(monthKey.slice(5, 7), 10), 0)),
   };
 
-  let html = "<div class='rc-head'>USAGE — " +
-    usageEsc((doc && doc.organization_name) || "YOUR COMPANY") +
-    "</div>";
-
-  // The shared Supabase figure (the owner's page
-  // alone): one line above the month menu — the whole
-  // account's check-ins this billing cycle against the
-  // project's limit, one shared pool, never split.
-  if (checkins && checkins.shared !== undefined) {
-    html += "<div class='rc-line'>SUPABASE — SHARED: " +
-      (checkins.shared != null
-        ? countNum(checkins.shared) +
-          " check-ins counted this cycle · project limit " +
-          countNum(PROJECT_INVOCATION_LIMIT)
-        : "UNKNOWN") +
-      "</div>";
-  }
+  let html = "<div class='rc-sec'>PROBLEMS</div>";
 
   // The month menu.
-  const months = usageMonths(doc, today);
+  const months = reportProblemMonths(doc, today);
   if (!months.includes(monthKey)) months.push(monthKey);
   months.sort().reverse();
   html += "<div class='rc-line'>Month: " +
-    "<select id='usageMonthSel' class='usage-month-sel'>" +
+    "<select id='reportProblemsMonthSel' class='usage-month-sel'>" +
     months.map(k => "<option value='" + usageEsc(k) + "'" +
       (k === monthKey ? " selected" : "") + ">" +
       usageEsc(countMonthLabel(k + "-01")) + "</option>").join("") +
     "</select></div>";
 
-  // The month's own totals at its head — the same
-  // three blocks as a week, this month's days only,
-  // with the month's standing history folded into its
-  // problem tables.
+  // The month's own totals at its head — its problem
+  // tables, this month's days only, with the month's
+  // standing history folded in.
   const monthSums = usageMergeHistory(
     usageProblemSums(problemDays, monthBounds), history);
   html += "<div class='rc-sec'>" +
     usageEsc(countMonthLabel(monthKey + "-01").toUpperCase()) +
     "</div>";
-  html += usageWatchBlock(doc, monthBounds);
-  html += usageCheckinsBlock(doc, monthBounds);
-  html += usageProblemsBlock(monthSums);
+  html += usageProblemTables(monthSums);
 
   // The month's sections in chronological order: its
   // weeks, with its history periods standing where
@@ -4610,22 +4556,15 @@ function usagePageHtml(doc, checkins, opts) {
     }
     const w = s.week;
     const isCurrent = w.start <= today && today <= w.end;
-    // The fold head carries the week's headline numbers
-    // — tokens · check-ins · problems — so the month
-    // scans without opening a fold.
+    // The fold head carries the week's problem total,
+    // so the month scans without opening a fold.
     const wSums = usageProblemSums(problemDays, w);
-    const wCheckins = checkinDays
-      ? usageSumCheckins(checkinDays, w) : null;
     html += "<details class='rc-week'" +
       (isCurrent ? " open" : "") + "><summary>" +
       usageDayLabel(w.start) + " to " + usageDayLabel(w.end) +
-      " — " + countNum(usageSumWatch(watchDays, w)) +
-      " tokens · " +
-      (wCheckins != null ? countNum(wCheckins) : "UNKNOWN") +
-      " check-ins · " + countNum(wSums.total) +
-      " problems" +
+      " — " + countNum(wSums.total) + " problems" +
       (isCurrent ? " · current week" : "") + "</summary>";
-    html += usageWeekBody(doc, w);
+    html += usageProblemTables(wSums);
     html += "</details>";
   });
   return html;
@@ -4652,26 +4591,41 @@ async function usageViewCall() {
   return payload;
 }
 
-// The loaded document and the picked month, kept so the
-// month menu re-renders from what already stands — no
-// second read for a change of month.
+// The loaded document, the shared cycle count, and the
+// problems section's picked month, kept so the month
+// menu re-renders from what already stands — no second
+// read for a change of month.
 let usageDocCache = null;
 let usageCheckinsCache = null;
-let usageSelectedMonth = null;
+let reportProblemsMonth = null;
 
+// The minimized Usage page: the owner's bar alone. A
+// client document never renders here — the client's
+// menu carries no Usage item, and the bar is a company
+// figure besides.
 function renderUsage() {
   const body = document.getElementById("usageBody");
   if (!body || !usageDocCache) return;
-  body.innerHTML = usagePageHtml(usageDocCache,
-    usageCheckinsCache, {
-      month: usageSelectedMonth || undefined,
-      today: usageDayIso(new Date()),
-    });
-  const sel = document.getElementById("usageMonthSel");
+  if (usageDocCache.scope !== "owner") return;
+  body.innerHTML = usageBarHtml(
+    usageCheckinsCache ? usageCheckinsCache.shared : undefined);
+}
+
+// The Fleet Report page's PROBLEMS section, from the
+// same loaded document — every account's own problems
+// on its own report page.
+function renderReportProblems() {
+  const host = document.getElementById("reportProblems");
+  if (!host || !usageDocCache) return;
+  host.innerHTML = reportProblemsHtml(usageDocCache, {
+    month: reportProblemsMonth || undefined,
+    today: usageDayIso(new Date()),
+  });
+  const sel = document.getElementById("reportProblemsMonthSel");
   if (sel) {
     sel.addEventListener("change", () => {
-      usageSelectedMonth = sel.value;
-      renderUsage();
+      reportProblemsMonth = sel.value;
+      renderReportProblems();
     });
   }
 }
@@ -4680,7 +4634,7 @@ async function loadUsage(orgIds) {
   const line = document.getElementById("usageLine");
   try {
     const doc = await usageViewCall();
-    // The shared figure (the owner's page alone): the
+    // The shared figure (the owner's bar alone): the
     // whole account's check-ins this billing cycle —
     // every organization this account's fleet page
     // stands — summed through the server-side aggregate
@@ -4712,17 +4666,24 @@ async function loadUsage(orgIds) {
     usageCheckinsCache = { shared };
     // A picked month that no longer stands in the new
     // document falls back to the current month.
-    if (usageSelectedMonth &&
-        !usageMonths(doc).includes(usageSelectedMonth)) {
-      usageSelectedMonth = null;
+    if (reportProblemsMonth &&
+        !reportProblemMonths(doc).includes(reportProblemsMonth)) {
+      reportProblemsMonth = null;
     }
     renderUsage();
+    renderReportProblems();
     if (line) { line.textContent = ""; line.className = "cmd-line"; }
   } catch (e) {
     if (line) {
       line.textContent = "Usage could not be loaded — " +
         (e.code || e.message || e);
       line.className = "cmd-line bad";
+    }
+    const host = document.getElementById("reportProblems");
+    if (host) {
+      host.innerHTML = "<div class='rc-sec'>PROBLEMS</div>" +
+        "<div class='rc-line'>Problems could not be loaded — " +
+        usageEsc(e.code || e.message || e) + "</div>";
     }
   }
 }
@@ -4776,7 +4737,7 @@ const SUBSCRIPTION_PLANS = [
       "The Watchman setup provided — the playbook, and a door keyed to your fleet alone",
       "Your Watchman runs on your own Muse, checking your fleet every minute",
       "It fixes problems as they happen and reaches you only when it can't — internet out, or a phone locked",
-      "Your watch cost and problems, in dollars, on your Usage page",
+      "Your fleet's problems, by phone and by kind, on your Fleet Report page",
     ],
   },
 ];
