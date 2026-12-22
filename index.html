@@ -194,6 +194,28 @@
     letter-spacing: .08em; margin-bottom: 6px;
   }
   .update-banner .ub-line { font-size: 13.5px; line-height: 1.45; }
+  /* Fleet watch panel (December 22, 2026): a per-organization
+     client panel standing directly under the organization's
+     fleet card — see the script at WATCH_PANELS. It carries
+     the update banner's dress (the page background, the gold
+     edge, the gold head voice) and speaks in dollars and
+     plain words only: what the watch is, what it cost, what
+     happens next. An organization with no entry in
+     WATCH_PANELS renders nothing here. */
+  .watch-panel {
+    background: var(--bg); border: 1px solid var(--gold);
+    border-radius: 10px; padding: 14px 18px; margin-bottom: 24px;
+  }
+  .watch-panel .wp-head {
+    color: var(--gold); font-size: 13px; font-weight: 700;
+    letter-spacing: .08em; margin-bottom: 6px;
+  }
+  .watch-panel .wp-sub {
+    color: var(--gold); font-size: 12px; font-weight: 700;
+    letter-spacing: .08em; margin: 12px 0 4px;
+  }
+  .watch-panel .wp-line { font-size: 13.5px; line-height: 1.45; }
+  .watch-panel .wp-line + .wp-line { margin-top: 4px; }
   /* Update notice control (November 12, 2026): the operator's
      own handle on the release gate's email pass — see the
      script at noticeCall. It stands at the top of the fleet
@@ -633,13 +655,14 @@
           <button id="menuBtn" class="menu-btn" aria-label="Menu">&#9776;<span id="wizardDot" class="wizard-dot" hidden></span></button>
           <div id="menuPanel" class="menu-panel" hidden>
             <button id="fleetNavBtn" class="menu-item">Fleet</button>
-            <button id="playlistNavBtn" class="menu-item">Playlist Management</button>
-            <button id="clientsNavBtn" class="menu-item" hidden>Clients</button>
             <button id="reportsNavBtn" class="menu-item" hidden>Fleet Report</button>
-            <button id="subsNavBtn" class="menu-item">Subscriptions</button>
-            <button id="countNavBtn" class="menu-item">The Count</button>
-            <button id="wizardBtn" class="menu-item" hidden>The Wizard</button>
+            <button id="playlistNavBtn" class="menu-item">Playlist Management</button>
+            <button id="countNavBtn" class="menu-item">Count</button>
+            <button id="usageNavBtn" class="menu-item">Usage</button>
+            <button id="clientsNavBtn" class="menu-item" hidden>Clients</button>
+            <button id="subsNavBtn" class="menu-item" hidden>Subscriptions</button>
             <button id="rainBtn" class="menu-item">Gold Rush</button>
+            <button id="wizardBtn" class="menu-item" hidden>The Wizard</button>
             <button id="downloadBtn" class="menu-item">Download the app</button>
             <button id="signoutBtn" class="menu-item gold">Sign out</button>
           </div>
@@ -696,12 +719,19 @@
       </div>
     </div>
     <div id="countView" hidden>
-      <div class="view-head" id="countHead">The Count</div>
+      <div class="view-head" id="countHead">Count</div>
       <div id="countUpdateLine" class="count-update-line" hidden>Update your fleet to get an accurate read.</div>
       <div id="countCtl" class="report-ctl">
         <div id="countDial"></div>
         <div id="countList"></div>
         <div id="countLine" class="cmd-line"></div>
+      </div>
+    </div>
+    <div id="usageView" hidden>
+      <div class="view-head">USAGE</div>
+      <div id="usageCtl" class="report-ctl">
+        <div id="usageBody"></div>
+        <div id="usageLine" class="cmd-line"></div>
       </div>
     </div>
   </div>
@@ -915,6 +945,16 @@ const unitStatusHtml = {};  // unit id -> the status cell's rendered depth (rest
 // display only: a client account never renders it — a
 // client's dashboard is its fleet, nothing more. Display
 // only: no billing math lives here.
+//
+// December 22, 2026 (Anthony's direction): the check-in
+// figures MOVED to the Usage page — the whole-account
+// block no longer stands on the fleet card. The Usage
+// page shows each company its own cycle count (client
+// parity: a client sees its own check-ins there, which
+// the fleet card never showed it) and, on the owner's
+// page alone, the shared project figure below — the
+// same whole-account sum against the same limit, in the
+// same words. The constant stays for the Usage page.
 const PROJECT_INVOCATION_LIMIT = 2000000;
 // NO egress line stands on this dashboard (Anthony's ruling,
 // November 10, 2026): Supabase meters the gigabytes itself and
@@ -942,7 +982,7 @@ let renderedOrgs = [];     // org ids rendered by the latest loadFleet, in displ
 // every company (management is occasional, and the Elevation
 // box holds the whole pool), and their toggles persist under
 // their OWN key, separate from the fleet cards' choices.
-let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions' | 'count'
+let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions' | 'count' | 'usage'
 const plOrgExpanded = {};   // org id -> bool: the playlist boxes' expansion choices
 try {
   const savedPl = JSON.parse(localStorage.getItem("epsPlOrgExpanded") || "{}");
@@ -958,18 +998,20 @@ function applyView() {
   const reportView = document.getElementById("reportView");
   const subscriptionsView = document.getElementById("subscriptionsView");
   const countView = document.getElementById("countView");
+  const usageView = document.getElementById("usageView");
   if (fleetView) fleetView.hidden = currentView !== "fleet";
   if (playlistView) playlistView.hidden = currentView !== "playlists";
   if (clientsView) clientsView.hidden = currentView !== "clients";
   if (reportView) reportView.hidden = currentView !== "reports";
   if (subscriptionsView) subscriptionsView.hidden = currentView !== "subscriptions";
   if (countView) countView.hidden = currentView !== "count";
+  if (usageView) usageView.hidden = currentView !== "usage";
 }
 
 function setView(name) {
   currentView = (name === "playlists" || name === "clients" ||
     name === "reports" || name === "subscriptions" ||
-    name === "count") ? name : "fleet";
+    name === "count" || name === "usage") ? name : "fleet";
   try { localStorage.setItem("epsDashView", currentView); } catch (e) {}
   applyView();
   // Opening the report page is what "checking the fleet
@@ -2331,6 +2373,51 @@ function usageCycleBounds() {
   };
 }
 
+// Fleet watch panels (December 22, 2026): the standing watch
+// picture for a client organization, keyed by organization id
+// — the per-organization client panel the fleet page renders
+// under that organization's own card. Any client organization
+// with an entry sees its own panel on its own fleet page; an
+// organization with no entry renders nothing. The words are
+// dollars and plain language only — what the watch is, what
+// it cost, what happens next — written for a reader who does
+// not know the system at all. The figures are the standing
+// picture for the period named in the panel, set when the
+// panel is written, never computed live.
+const WATCH_PANELS = {
+  // Tizle Software — the watch ran on Elevation's account
+  // December 14–22, 2026 and stands off since December 22,
+  // 2026; it moves to the client's own Muse account.
+  "3266a533-1a5f-49ef-8b08-d2aa59d619a5": {
+    head: "YOUR FLEET WATCH",
+    status: "Your fleet watch is off — it has been off since December 22, 2026.",
+    costHead: "WHAT IT COST — DECEMBER 14–22",
+    cost: [
+      "Your watch fee was $15.",
+      "Your fleet used about $30 of coverage in nine days.",
+      "At one-minute checks, a month at that pace costs about $115."
+    ],
+    nextHead: "WHAT HAPPENS NEXT",
+    next: "Your watch moves to your own Muse account. Once your fleet is set up right and your Muse is connected, your watch runs there — and you see its work and its cost right here."
+  }
+};
+function watchPanelHtml(orgId) {
+  const p = WATCH_PANELS[orgId];
+  if (!p) return "";
+  return "<div class='wp-head'>" + p.head + "</div>" +
+    "<div class='wp-line'>" + p.status + "</div>" +
+    "<div class='wp-sub'>" + p.costHead + "</div>" +
+    p.cost.map(line => "<div class='wp-line'>" + line + "</div>").join("") +
+    "<div class='wp-sub'>" + p.nextHead + "</div>" +
+    "<div class='wp-line'>" + p.next + "</div>" +
+    // The panel stays the short summary (December 22,
+    // 2026): the full picture — watch cost, check-ins,
+    // and problems, kept current — stands on the Usage
+    // page, and the panel points there.
+    "<div class='wp-line'>The full picture — watch cost, " +
+    "check-ins, and problems — stands on the Usage page.</div>";
+}
+
 async function loadFleet(user) {
   hide("signin"); show("fleet");
   // The standing view (the refinement): a reload returns to
@@ -2341,7 +2428,7 @@ async function loadFleet(user) {
     currentView =
       (savedView === "playlists" || savedView === "clients" ||
        savedView === "reports" || savedView === "subscriptions" ||
-       savedView === "count")
+       savedView === "count" || savedView === "usage")
         ? savedView : "fleet";
   } catch (e) { currentView = "fleet"; }
   applyView();
@@ -2508,31 +2595,12 @@ async function loadFleet(user) {
     (playlistOf[r.organization_id] =
       playlistOf[r.organization_id] || []).push(r);
   });
-  // Usage (Part 4; server-side aggregate since the correction):
-  // this cycle's counted check-ins, one eps.usage_month_checkins
-  // call per company over the current billing cycle's bounds
-  // (the aggregate takes any range; the cycle window is the
-  // caller's choice — see usageCycleBounds). The total comes
-  // back exact from the server; a failed call leaves the
-  // company null and its line renders UNKNOWN below — never
-  // a fabricated figure.
-  const usageOf = {};
-  const cycleBounds = usageCycleBounds();
-  // The usage line is owner-side only (see PROJECT_INVOCATION_LIMIT):
-  // an account that sees no root organization never renders
-  // it, so its counts are not even fetched.
-  const usageVisible = (orgs || []).some(o => o.is_root_authority);
-  if (usageVisible) {
-    await Promise.all((orgs || []).map(async org => {
-      const { data, error } = await eps().rpc(
-        "usage_month_checkins", {
-          p_organization_id: org.id,
-          p_month_start: cycleBounds.start,
-          p_month_end: cycleBounds.end,
-        });
-      usageOf[org.id] = error ? null : Number(data);
-    }));
-  }
+  // Usage check-ins (Part 4) MOVED to the Usage page
+  // (Anthony, December 22, 2026): the counted check-ins
+  // this cycle — per company, and the shared project
+  // figure — stand on the Usage page now (see loadUsage),
+  // which makes its own eps.usage_month_checkins calls.
+  // Nothing about usage renders on the fleet cards.
 
   const host = document.getElementById("orgs");
   host.innerHTML = "";
@@ -2644,6 +2712,14 @@ async function loadFleet(user) {
   if (reportCtl) reportCtl.hidden = false;
   const reportsNavBtn = document.getElementById("reportsNavBtn");
   if (reportsNavBtn) reportsNavBtn.hidden = false;
+  // The SUBSCRIPTIONS menu item is the operator's alone
+  // (Anthony, December 22, 2026): the item stands in
+  // Anthony's menu and in no client's — the client view
+  // follows the same menu order minus the operator-only
+  // items (Clients, Subscriptions). The page itself is
+  // unchanged; only the menu item is gated here.
+  const subsNavBtn = document.getElementById("subsNavBtn");
+  if (subsNavBtn) subsNavBtn.hidden = !seesRoot;
   fleetReportsForOwner = seesRoot;
   loadFleetReports();
   // A restored Clients view must never strand an account that
@@ -2665,6 +2741,15 @@ async function loadFleet(user) {
   // counts). A failed read leaves the page standing with
   // its line saying so.
   loadMonthlyCount();
+  // THE USAGE page stands on every account the same way —
+  // the view function scopes the page to the caller's own
+  // organization (December 22, 2026). It loads with the
+  // fleet, like the Count; a failed read leaves the page
+  // standing with its line saying so. The fleet's own
+  // organization list rides along for the shared
+  // check-in figure (the render loop below has not run
+  // yet at this point in the load).
+  loadUsage(fleets.map(o => o.id));
   // The Count page's update line starts hidden on every
   // load; the organization pass below raises it only for a
   // client account whose fleet stands behind the current
@@ -2931,42 +3016,9 @@ async function loadFleet(user) {
       orgExpanded[org.id] = orgAlerts > 0 || !!stateCounts["PLAYING"];
     }
     const expanded = !!orgExpanded[org.id] || searchForce.has(org.id);
-    // The usage block (Part 4; reshaped November 10, 2026):
-    // ONE account-total block on the OWNER organization's
-    // card — the whole account's counted check-ins this cycle,
-    // every organization summed, tracked against the project
-    // limit. Anthony's direction: the account is one pool (the
-    // plan cost splits regardless of which organization uses
-    // what), so the display tracks the pool; per-organization
-    // counts render nowhere. The count is EPS's check-in proxy
-    // and the limit is Supabase's invocation quota — the
-    // distinction stands in the labels (CHECK-INS against
-    // INVOCATIONS), and the bar is the owner's whole-account
-    // tracking visual at his direction. A failed count for ANY
-    // organization renders UNKNOWN — a partial sum would
-    // understate the account. Owner-side only: when the
-    // signed-in account sees no root organization — a client
-    // account — nothing renders on any card at all.
-    let usageHtml = "";
-    if (seesRoot && org.is_root_authority) {
-      const counts = (orgs || []).map(o => usageOf[o.id]);
-      if (counts.some(c => c == null)) {
-        usageHtml = "<div class='usage'><div class='usage-line'>" +
-          "USAGE — UNKNOWN</div></div>";
-      } else {
-        const total = counts.reduce((a, b) => a + b, 0);
-        const upct = Math.min(100,
-          (100 * total) / PROJECT_INVOCATION_LIMIT);
-        usageHtml = "<div class='usage'><div class='usage-line'>USAGE — " +
-          total.toLocaleString("en-US") +
-          " CHECK-INS THIS CYCLE</div>" +
-          "<div class='usage-bar'><div class='usage-fill' style='width:" +
-          upct + "%'></div></div>" +
-          "<div class='usage-line'>PROJECT LIMIT — " +
-          PROJECT_INVOCATION_LIMIT.toLocaleString("en-US") +
-          " INVOCATIONS</div></div>";
-      }
-    }
+    // The usage block that stood here (Part 4) moved to
+    // the Usage page (Anthony, December 22, 2026) — see
+    // the note at the head of the render and loadUsage.
     const card = document.createElement("div");
     card.className = "card";
     card.dataset.org = org.id;
@@ -3046,7 +3098,6 @@ async function loadFleet(user) {
         : (accountState !== "active"
           ? "<div class='orgkind'>Account: " + esc(accountState) + "</div>"
           : "")) +
-      usageHtml +
       "<div class='org-actions'><button type='button' class='ctl-btn' data-refresh-fleet>REFRESH</button>" +
         // REFRESH moved here (Exchange LXXXI, Anthony,
         // November 15, 2026): it used to stand in the top bar
@@ -3089,6 +3140,20 @@ async function loadFleet(user) {
           : "<div class='note'>No units yet.</div>")) +
       "</div>";
     (isClientOrg ? clientHost : host).appendChild(card);
+    // The fleet watch panel (December 22, 2026): stands
+    // directly under the organization's own card, in the
+    // same host, whenever WATCH_PANELS carries an entry for
+    // the organization — the client's own standing picture,
+    // on the client's own fleet page, and on the operator's
+    // Clients page in the same words (client parity).
+    const watchHtml = watchPanelHtml(org.id);
+    if (watchHtml) {
+      const watchPanel = document.createElement("div");
+      watchPanel.className = "watch-panel";
+      watchPanel.dataset.watchPanel = org.id;
+      watchPanel.innerHTML = watchHtml;
+      (isClientOrg ? clientHost : host).appendChild(watchPanel);
+    }
     renderedOrgs.push(org.id);
     // The company's box on the Playlist Management page (the
     // refinement): the fleet card's own summary/body form,
@@ -3702,7 +3767,7 @@ async function loadFleetReports() {
 // combined estimate toward last month's final combined
 // estimate — or, while no earlier month stands, with the
 // share of the current month gone by.
-const COUNT_NAME = "The Count";
+const COUNT_NAME = "Count";
 // Anthony's settled working average for a YouTube ad
 // (December 12, 2026) — the ads estimate's basis, named
 // as a working average on the page. The streams estimate
@@ -4103,6 +4168,344 @@ async function loadMonthlyCount() {
   } catch (e) {
     if (line) {
       line.textContent = COUNT_NAME + " could not be loaded — " +
+        (e.code || e.message || e);
+      line.className = "cmd-line bad";
+    }
+  }
+}
+
+// --- USAGE -------------------------------------------------
+// The Usage page (Anthony's direction, December 22,
+// 2026): one page per organization carrying what the
+// watch costs, the check-ins, and the problems — the
+// current read between the weekly fleet reports. It
+// stands beside the Count in the menu (Count, then
+// Usage) and mirrors it in spirit: the page renders
+// only what eps-usage-view returns, and the
+// caller-scoped definer behind it
+// (eps.usage_page_for_caller, migration 20261222010000)
+// decides whose page those figures are, so a client
+// account sees its own organization's page and nothing
+// of Elevation's — the Count's discipline, for a
+// feature both organizations have alike.
+//
+// What stands on the page, in the order it stands:
+//   WATCH COST — the tokens the watchman spent watching
+//     this organization's fleet, in dollars at the
+//     verified rate ($8 per 500 million tokens —
+//     Anthony's purchase screen, December 22, 2026):
+//     this week and this month so far. The daily rows
+//     land nightly (on Motion's side from the token
+//     log's measured day, through the writer script in
+//     ~/workspace/token-usage; on a client's side from
+//     its own watchman's report, once it runs).
+//   CHECK-INS — this organization's counted check-ins
+//     this billing cycle (eps.usage_month_checkins —
+//     the figures that stood on the fleet card until
+//     today, moved here at Anthony's direction), and,
+//     on the OWNER's page alone, the shared Supabase
+//     figure: the whole account's check-ins against the
+//     project invocation limit, labeled shared in plain
+//     words — one pool, never split by company, because
+//     the project does not split.
+//   PROBLEMS — the problems the watch handled: this
+//     week and this month, per phone and per kind, from
+//     the daily rows the fleet log's nightly compile
+//     reports; beneath them, the standing history
+//     periods whose day-by-day rows were never kept in
+//     this shape (the measured December 14–22, 2026
+//     window), labeled with their days. A problem can
+//     count under two kinds, so the page says so
+//     wherever kinds are listed — the kinds are never
+//     expected to add up to the total.
+//
+// The day rows are Eastern days, the frame the token
+// log and the watch log keep; the page's week (Monday
+// through Sunday) and month are read off those dates.
+const USAGE_TOKEN_PACK_TOKENS = 500000000;
+const USAGE_TOKEN_PACK_DOLLARS = 8;
+const USAGE_PROBLEM_LABELS = {
+  never_started: "Music never started",
+  dispatch_failure: "Dispatch failure",
+  not_playing: "Not playing",
+  outside_session: "Playing outside a session",
+  stopped_checking_in: "Stopped checking in",
+  battery: "Battery",
+  other: "Other",
+};
+const USAGE_PROBLEM_ORDER = [
+  "never_started", "dispatch_failure", "not_playing",
+  "outside_session", "stopped_checking_in", "battery",
+  "other",
+];
+
+function usageEsc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function usageDayIso(d) {
+  return d.getFullYear() + "-" +
+    String(d.getMonth() + 1).padStart(2, "0") + "-" +
+    String(d.getDate()).padStart(2, "0");
+}
+
+// The current week (Monday through Sunday) and the
+// current month, as ISO day bounds over the store's
+// Eastern day rows.
+function usageWeekBounds() {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const start = new Date(d);
+  start.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  return { start: usageDayIso(start), end: usageDayIso(end) };
+}
+
+function usageMonthBounds() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return { start: usageDayIso(start), end: usageDayIso(end) };
+}
+
+function usageWatchDollars(tokens) {
+  return (Number(tokens) || 0) * USAGE_TOKEN_PACK_DOLLARS /
+    USAGE_TOKEN_PACK_TOKENS;
+}
+
+function usageSumWatch(days, bounds) {
+  return (days || []).reduce((sum, r) =>
+    (r && r.day >= bounds.start && r.day <= bounds.end)
+      ? sum + (Number(r.tokens) || 0) : sum, 0);
+}
+
+// Root first, then the D-numbers by their number, then
+// anything else by name — the fleet's own order.
+function usageUnitCompare(a, b) {
+  const rank = u => (u === "Root" ? -1 : 0);
+  const num = u => {
+    const m = /^D(\d+)$/.exec(u);
+    return m ? parseInt(m[1], 10) : 9999;
+  };
+  return (rank(a) - rank(b)) || (num(a) - num(b)) ||
+    String(a).localeCompare(String(b));
+}
+
+// One window's problem rows summed three ways: the
+// total, per phone, and per kind.
+function usageProblemSums(rows, bounds) {
+  const perUnit = {};
+  const perType = {};
+  let total = 0;
+  (rows || []).forEach(r => {
+    if (!r || r.day < bounds.start || r.day > bounds.end) return;
+    const n = Number(r.count) || 0;
+    total += n;
+    perUnit[r.unit] = (perUnit[r.unit] || 0) + n;
+    perType[r.type] = (perType[r.type] || 0) + n;
+  });
+  return {
+    total,
+    perUnit: Object.keys(perUnit)
+      .sort(usageUnitCompare)
+      .map(u => ({ unit: u, count: perUnit[u] })),
+    perType: USAGE_PROBLEM_ORDER
+      .filter(t => perType[t])
+      .map(t => ({ type: t, count: perType[t] })),
+  };
+}
+
+// A two-column table in the Count's dress, built as a
+// string (the watch panel's way) so the page's words
+// can be proven without a browser.
+function usageTableHtml(headA, headB, rows) {
+  if (!rows.length) return "";
+  const body = rows.map(r =>
+    "<tr><td>" + usageEsc(r[0]) + "</td><td class='num'>" +
+    usageEsc(r[1]) + "</td></tr>").join("");
+  return "<div class='count-scroll'><table class='count-table'>" +
+    "<thead><tr><th>" + usageEsc(headA) +
+    "</th><th class='num'>" + usageEsc(headB) +
+    "</th></tr></thead><tbody>" + body +
+    "</tbody></table></div>";
+}
+
+function usageProblemTables(sums) {
+  let html = usageTableHtml("PHONE", "PROBLEMS",
+    sums.perUnit.map(r => [r.unit, countNum(r.count)]));
+  html += usageTableHtml("KIND OF PROBLEM", "PROBLEMS",
+    sums.perType.map(r => [
+      USAGE_PROBLEM_LABELS[r.type] || r.type,
+      countNum(r.count)]));
+  if (sums.perType.length) {
+    html += "<div class='rc-line'>One problem can count " +
+      "under two kinds, so the kinds add up to more " +
+      "than the total.</div>";
+  }
+  return html;
+}
+
+// The whole page as one string: pure in its inputs, so
+// it can be proven in Node with sample documents for
+// both organizations (see USAGE-PAGE.md). checkins is
+// { own, shared }: own is this organization's cycle
+// count (null renders UNKNOWN); shared is the whole
+// account's count and stands only when the caller
+// passes it (the owner's page) — null renders UNKNOWN
+// there, undefined leaves the block off entirely.
+function usagePageHtml(doc, checkins) {
+  const week = usageWeekBounds();
+  const month = usageMonthBounds();
+  const watchDays = (doc && doc.watch_days) || [];
+  const problemDays = (doc && doc.problem_days) || [];
+  const history = (doc && doc.problem_history) || [];
+  let html = "<div class='rc-head'>USAGE — " +
+    usageEsc((doc && doc.organization_name) || "YOUR COMPANY") +
+    "</div>";
+
+  // WATCH COST
+  html += "<div class='rc-sec'>WATCH COST</div>";
+  if (!watchDays.length) {
+    html += "<div class='rc-line'>No watch cost on " +
+      "record yet.</div>";
+  } else {
+    const weekTokens = usageSumWatch(watchDays, week);
+    const monthTokens = usageSumWatch(watchDays, month);
+    if (weekTokens > 0) {
+      html += "<div class='rc-line'>This week: " +
+        countMoney(usageWatchDollars(weekTokens)) + " — " +
+        countNum(weekTokens) + " tokens spent watching " +
+        "your fleet.</div>";
+    } else {
+      html += "<div class='rc-line'>This week: $0.00 — " +
+        "the watch is off.</div>";
+    }
+    html += "<div class='rc-line'>This month: " +
+      countMoney(usageWatchDollars(monthTokens)) + " — " +
+      countNum(monthTokens) + " tokens spent watching " +
+      "your fleet.</div>";
+    html += "<div class='rc-line'>Tokens are priced at " +
+      "$8 per 500 million — what additional tokens cost.</div>";
+  }
+
+  // CHECK-INS
+  html += "<div class='rc-sec'>CHECK-INS</div>";
+  html += "<div class='rc-line'>This billing cycle: " +
+    ((checkins && checkins.own) != null
+      ? countNum(checkins.own) + " check-ins."
+      : "UNKNOWN — the count could not be read.") + "</div>";
+  if (checkins && checkins.shared !== undefined) {
+    html += "<div class='rc-sec'>SUPABASE — SHARED</div>";
+    html += "<div class='rc-line'>The Supabase project " +
+      "behind both companies is one shared pool — it " +
+      "does not split by company. Counted this cycle: " +
+      (checkins.shared != null
+        ? countNum(checkins.shared) + " check-ins, against " +
+          "the project's " +
+          countNum(PROJECT_INVOCATION_LIMIT) +
+          " invocation limit."
+        : "UNKNOWN — the count could not be read.") +
+      "</div>";
+  }
+
+  // PROBLEMS
+  html += "<div class='rc-sec'>PROBLEMS</div>";
+  const weekSums = usageProblemSums(problemDays, week);
+  const monthSums = usageProblemSums(problemDays, month);
+  if (!problemDays.length && !history.length) {
+    html += "<div class='rc-line'>No problems on " +
+      "record.</div>";
+  } else {
+    // The week/month line and tables speak for the
+    // DAILY rows only, and stand only when daily rows
+    // exist — a period kept as standing history (below)
+    // never lets the daily line read as zero against
+    // it.
+    if (problemDays.length) {
+      html += "<div class='rc-line'>This week: " +
+        countNum(weekSums.total) + " problems. This month: " +
+        countNum(monthSums.total) + " problems.</div>";
+      html += usageProblemTables(monthSums);
+    }
+    history.forEach(h => {
+      html += "<div class='rc-sec'>" +
+        usageEsc(String(h.label || "").toUpperCase()) +
+        " — " + countNum(h.total) + " PROBLEMS</div>";
+      html += usageProblemTables({
+        perUnit: h.per_unit || [],
+        perType: h.per_type || [],
+      });
+    });
+  }
+  return html;
+}
+
+async function usageViewCall() {
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) throw new Error("no session");
+  const resp = await fetch(cfg.url + "/functions/v1/eps-usage-view", {
+    method: "POST",
+    headers: {
+      "apikey": cfg.anonKey,
+      "Authorization": "Bearer " + session.access_token,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ action: "get" }),
+  });
+  const payload = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const err = new Error(payload.code || ("HTTP " + resp.status));
+    err.code = payload.code || null;
+    throw err;
+  }
+  return payload;
+}
+
+async function loadUsage(orgIds) {
+  const line = document.getElementById("usageLine");
+  const body = document.getElementById("usageBody");
+  try {
+    const doc = await usageViewCall();
+    // Check-ins: this organization's cycle count through
+    // the same server-side aggregate the fleet card
+    // used, over the billing cycle's bounds. A failed
+    // call leaves the figure null and the page renders
+    // UNKNOWN — never a fabricated figure.
+    const bounds = usageCycleBounds();
+    const cycleCount = async id => {
+      try {
+        const { data, error } = await eps().rpc(
+          "usage_month_checkins", {
+            p_organization_id: id,
+            p_month_start: bounds.start,
+            p_month_end: bounds.end,
+          });
+        return error ? null : Number(data);
+      } catch (e) { return null; }
+    };
+    const own = await cycleCount(doc.organization_id);
+    // The shared figure (the owner's page alone): the
+    // whole account's check-ins — every organization
+    // this account's fleet page stands — summed. A
+    // failed count for ANY organization leaves it
+    // UNKNOWN: a partial sum would understate the
+    // account (the Part 4 rule).
+    let shared;
+    if (doc.scope === "owner") {
+      const ids = (orgIds && orgIds.length) ? orgIds
+        : [doc.organization_id];
+      const counts = await Promise.all(ids.map(cycleCount));
+      shared = counts.some(c => c == null) ? null
+        : counts.reduce((a, b) => a + b, 0);
+    }
+    if (body) body.innerHTML = usagePageHtml(doc, { own, shared });
+    if (line) { line.textContent = ""; line.className = "cmd-line"; }
+  } catch (e) {
+    if (line) {
+      line.textContent = "Usage could not be loaded — " +
         (e.code || e.message || e);
       line.className = "cmd-line bad";
     }
@@ -4686,6 +5089,7 @@ document.getElementById("playlistNavBtn").addEventListener("click", () => setVie
 document.getElementById("reportsNavBtn").addEventListener("click", () => setView("reports"));
 document.getElementById("subsNavBtn").addEventListener("click", () => setView("subscriptions"));
 document.getElementById("countNavBtn").addEventListener("click", () => setView("count"));
+document.getElementById("usageNavBtn").addEventListener("click", () => setView("usage"));
 // THE COUNT's name stands in one constant (COUNT_NAME, in
 // the COUNT section above): the menu item and the page
 // title both take their words from it, so a rename is a
