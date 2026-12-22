@@ -293,6 +293,32 @@
     cursor: pointer; font-size: 15px; font-weight: 700;
   }
   .report-ctl .rc-empty { font-size: 13.5px; line-height: 1.45; }
+  /* The Fleet Report page's headline ladder (redesign,
+     December 22, 2026): page title, then section
+     headlines, then month folds, then week folds — each
+     level a step down, so a reader can tell where one
+     section ends and the next begins at a glance. ONE
+     capitalization rule for the whole page: Title Case
+     for every headline, sub-headline, label, and fold
+     head — no all-caps labels anywhere on the page.
+     Scoped to #reportCtl: the Count page shares the
+     report-ctl dress and keeps its own voice untouched. */
+  #reportCtl .rc-head {
+    font-size: 20px; letter-spacing: 0; margin-bottom: 8px;
+  }
+  #reportCtl .rc-sec-head {
+    color: var(--gold); font-size: 16px; font-weight: 700;
+    margin-top: 24px; margin-bottom: 2px;
+  }
+  #reportCtl .rc-sec {
+    font-size: 12.5px; letter-spacing: 0; margin-top: 12px;
+  }
+  #reportCtl details.rc-month { margin-top: 12px; }
+  #reportCtl details.rc-month > summary {
+    cursor: pointer; font-size: 15.5px; font-weight: 700;
+  }
+  #reportCtl details.rc-month .rc-week { margin-left: 14px; }
+  #reportCtl details.rc-week summary { font-size: 14.5px; }
   .report-alert-btn {
     display: block; width: 100%; text-align: left; cursor: pointer;
     background: none; border: none; padding: 2px 2px 10px;
@@ -709,7 +735,8 @@
     </div>
     <div id="reportView" hidden>
       <div id="reportCtl" class="report-ctl" hidden>
-        <div class="rc-head">FLEET REPORT</div>
+        <div class="rc-head">Fleet Report</div>
+        <div class="rc-sec-head">Weekly Reports</div>
         <div id="reportList"></div>
         <div id="reportProblems"></div>
         <div id="reportLine" class="cmd-line"></div>
@@ -3665,7 +3692,7 @@ function renderReportWeek(row, open) {
   // history stand behind the week.
   const adsSec = (rep.ads && typeof rep.ads === "object") ? rep.ads : null;
   if (adsSec) {
-    wrap.appendChild(reportEl("div", "rc-sec", "ADS THIS WEEK"));
+    wrap.appendChild(reportEl("div", "rc-sec", "Ads This Week"));
     const adUnits = Array.isArray(adsSec.units) ? adsSec.units : [];
     adUnits.forEach(u => {
       if (!u || typeof u !== "object") return;
@@ -3700,7 +3727,7 @@ function renderReportWeek(row, open) {
   // rule.
   const streamsSec = (rep.streams && typeof rep.streams === "object") ? rep.streams : null;
   if (streamsSec) {
-    wrap.appendChild(reportEl("div", "rc-sec", "STREAMS THIS WEEK"));
+    wrap.appendChild(reportEl("div", "rc-sec", "Streams This Week"));
     const streamUnits = Array.isArray(streamsSec.units) ? streamsSec.units : [];
     streamUnits.forEach(u => {
       if (!u || typeof u !== "object") return;
@@ -3730,9 +3757,9 @@ function renderReportWeek(row, open) {
   // none of the three carries one quiet line instead of
   // three standing empty sections (client-side sweep,
   // December 14, 2026).
-  const tailSecs = [["NEEDED YOUR HANDS", rep.needed_hands],
-   ["WATCH ITEMS", rep.watch_items],
-   ["CHANGES THIS WEEK", rep.changes],
+  const tailSecs = [["Needed Your Hands", rep.needed_hands],
+   ["Watch Items", rep.watch_items],
+   ["Changes This Week", rep.changes],
   ].filter(([, lines]) => Array.isArray(lines) && lines.length);
   if (!tailSecs.length) {
     wrap.appendChild(reportEl("div", "rc-line",
@@ -3764,7 +3791,7 @@ async function loadFleetReports() {
     refreshReportBanner(rows);
   } catch (e) {
     if (line) {
-      line.textContent = "REPORTS COULD NOT BE LOADED — " +
+      line.textContent = "Reports could not be loaded — " +
         (e.code || e.message || e);
       line.className = "cmd-line bad";
     }
@@ -4235,26 +4262,31 @@ async function loadMonthlyCount() {
 // THE PROBLEMS, ON THE FLEET REPORT PAGE: problems are
 // operational, not cost data, so they moved to the page
 // whose rhythm is the fleet's weeks. The section stands
-// under the weekly reports, month by month the way the
-// Usage page's problems did: a month menu at its head,
-// the month's own totals under it, and inside the month
-// its Monday–Sunday weeks as folding sections (the
-// Count's rc-week dress) — the current week open, past
-// weeks shut, each fold head carrying the week's problem
-// total, so a month scans without opening a fold.
-// PROBLEMS ONLY: two tables, by phone and by kind. (A
-// problem can count under two kinds, so the kinds can
-// add up past the total.) The month's head folds its
-// standing history periods into its tables, so the
-// month carries its whole count; a week's tables never
-// carry history — a period total is never split across
-// weeks, because splitting it would invent numbers. A
-// standing HISTORY period (today: the measured December
-// 14–22, 2026 window, whose day-by-day problem rows were
-// never kept in this shape) stands inside its month as
-// its own folding section, in its chronological place
-// among the weeks, labeled with its days. The section
-// carries no explanatory prose: labels and numbers only.
+// under the weekly reports, in the page's headline
+// ladder: the section headline ("Problems"), then one
+// collapsible fold per month (the current month open,
+// past months shut), and inside a month its Monday–
+// Sunday weeks as folds of their own (the current week
+// open, the rest shut), with the month's standing
+// history periods standing as folds in their
+// chronological place among the weeks. NO REPETITION:
+// a level shows only its own summary — a month's fold
+// head carries the month's name and its total problem
+// count (the month's daily rows with its history folded
+// in, stated once, as a number) and the month level
+// holds NO tables; the two tables (by phone, by kind)
+// live only inside a week fold and inside a history
+// fold, and every fold head carries its own period's
+// total, so a closed fold still reads. A week's tables
+// never carry history — a period total is never split
+// across weeks, because splitting it would invent
+// numbers. (A problem can count under two kinds, so a
+// fold's kinds can add up past its total.) A standing
+// HISTORY period (today: the measured December 14–22,
+// 2026 window, whose day-by-day problem rows were never
+// kept in this shape) stands whole under its own label.
+// The section carries no explanatory prose: labels and
+// numbers only, in the page's one Title Case rule.
 // Both organizations see their own problems on their own
 // Fleet Report page — the read scopes the document the
 // way it always has.
@@ -4308,12 +4340,12 @@ function usageDayLabel(isoDay) {
   return COUNT_MONTH_NAMES[m - 1] + " " + d + ", " + y;
 }
 
-// A month head's problem sums: the month's daily rows
-// with its standing history periods folded in, so the
-// month's tables carry the whole month. (The history
-// sections below carry their own slice again; a week's
-// tables never carry history — a period total is never
-// split across weeks.)
+// A month's problem sums: the month's daily rows with
+// its standing history periods folded in, so the
+// month's fold head carries the whole month as one
+// total. (The history folds below carry their own slice
+// again; a week's tables never carry history — a period
+// total is never split across weeks.)
 function usageMergeHistory(sums, history) {
   const perUnit = {};
   const perType = {};
@@ -4393,27 +4425,33 @@ function usageTableHtml(headA, headB, rows) {
     "</tbody></table></div>";
 }
 
+// A problem count in words: "1 problem", else
+// "N problems" — the fold heads' count voice.
+function usageProblemWord(n) {
+  return Number(n) === 1 ? " problem" : " problems";
+}
+
 function usageProblemTables(sums) {
-  let html = usageTableHtml("PHONE", "PROBLEMS",
+  let html = usageTableHtml("Phone", "Problems",
     sums.perUnit.map(r => [r.unit, countNum(r.count)]));
-  html += usageTableHtml("KIND OF PROBLEM", "PROBLEMS",
+  html += usageTableHtml("Kind of problem", "Problems",
     sums.perType.map(r => [
       USAGE_PROBLEM_LABELS[r.type] || r.type,
       countNum(r.count)]));
   return html;
 }
 
-// The PROBLEMS block: the section head's word and the
+// The problems block: the sub-headline's word and the
 // two tables — nothing else (the redesign's rule:
 // labels and numbers only).
 function usageProblemsBlock(sums) {
-  return "<div class='rc-sec'>PROBLEMS</div>" +
+  return "<div class='rc-sec'>Problems</div>" +
     usageProblemTables(sums);
 }
 
-// The months the problems menu offers: every month the
-// document's problem rows or history periods touch,
-// plus the current month — newest first. Months
+// The months the problems section folds: every month
+// the document's problem rows or history periods
+// touch, plus the current month — newest first. Months
 // generate from the rows themselves; no period is ever
 // seeded by hand.
 function reportProblemMonths(doc, todayIso) {
@@ -4453,12 +4491,14 @@ function usageMonthWeeks(monthKey) {
 }
 
 // One standing history period as a folding section:
-// its label in the fold head, its two tables inside.
-// The total stands whole — never split across weeks.
+// its label in the fold head, in the page's Title Case
+// like every other head, its two tables inside. The
+// total stands whole — never split across weeks.
 function usageHistoryHtml(h) {
   let html = "<details class='rc-week'><summary>" +
-    usageEsc(String(h.label || "").toUpperCase()) +
-    " — " + countNum(h.total) + " PROBLEMS</summary>";
+    usageEsc(String(h.label || "")) +
+    " — " + countNum(h.total) + usageProblemWord(h.total) +
+    "</summary>";
   html += usageProblemTables({
     perUnit: h.per_unit || [],
     perType: h.per_type || [],
@@ -4494,77 +4534,82 @@ function usageBarHtml(shared) {
     "style='width:" + pct.toFixed(2) + "%'></div></div></div>";
 }
 
-// The Fleet Report page's PROBLEMS section as one
+// The Fleet Report page's Problems section as one
 // string: pure in its inputs, so it can be proven in
 // Node with sample documents for both organizations
 // (see USAGE-PAGE.md). opts is { month, today }: the
-// picked month ("YYYY-MM") and the day the page is
-// read — both default to the real current month and
-// today.
+// month to stand open ("YYYY-MM"; default the current
+// month) and the day the page is read (default today).
+// The ladder: the section headline, then one fold per
+// month — the fold head carries the month's name and
+// its whole total (daily rows plus standing history),
+// and the month level holds no tables — then, inside
+// each month, its week folds and history folds in
+// chronological order, each carrying its own tables.
 function reportProblemsHtml(doc, opts) {
   const today = (opts && opts.today) ||
     usageDayIso(new Date());
-  const monthKey = (opts && opts.month) || today.slice(0, 7);
+  const openMonth = (opts && opts.month) || today.slice(0, 7);
   const problemDays = (doc && doc.problem_days) || [];
-  const history = ((doc && doc.problem_history) || [])
-    .filter(h => h && String(h.start || "").slice(0, 7) === monthKey)
-    .sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  const monthBounds = {
-    start: monthKey + "-01",
-    end: usageDayIso(new Date(
-      parseInt(monthKey.slice(0, 4), 10),
-      parseInt(monthKey.slice(5, 7), 10), 0)),
-  };
+  const allHistory = (doc && doc.problem_history) || [];
 
-  let html = "<div class='rc-sec'>PROBLEMS</div>";
+  let html = "<div class='rc-sec-head'>Problems</div>";
 
-  // The month menu.
+  // Every month stands as its own fold, newest first;
+  // the current month stands open, past months shut.
   const months = reportProblemMonths(doc, today);
-  if (!months.includes(monthKey)) months.push(monthKey);
+  if (!months.includes(openMonth)) months.push(openMonth);
   months.sort().reverse();
-  html += "<div class='rc-line'>Month: " +
-    "<select id='reportProblemsMonthSel' class='usage-month-sel'>" +
-    months.map(k => "<option value='" + usageEsc(k) + "'" +
-      (k === monthKey ? " selected" : "") + ">" +
-      usageEsc(countMonthLabel(k + "-01")) + "</option>").join("") +
-    "</select></div>";
+  months.forEach(monthKey => {
+    const history = allHistory
+      .filter(h => h && String(h.start || "").slice(0, 7) === monthKey)
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const monthBounds = {
+      start: monthKey + "-01",
+      end: usageDayIso(new Date(
+        parseInt(monthKey.slice(0, 4), 10),
+        parseInt(monthKey.slice(5, 7), 10), 0)),
+    };
+    // The month's whole count, stated once, in its fold
+    // head: the month's daily rows with its standing
+    // history folded in. No tables at the month level.
+    const monthSums = usageMergeHistory(
+      usageProblemSums(problemDays, monthBounds), history);
+    html += "<details class='rc-month'" +
+      (monthKey === openMonth ? " open" : "") + "><summary>" +
+      usageEsc(countMonthLabel(monthKey + "-01")) +
+      " — " + countNum(monthSums.total) +
+      usageProblemWord(monthSums.total) + "</summary>";
 
-  // The month's own totals at its head — its problem
-  // tables, this month's days only, with the month's
-  // standing history folded in.
-  const monthSums = usageMergeHistory(
-    usageProblemSums(problemDays, monthBounds), history);
-  html += "<div class='rc-sec'>" +
-    usageEsc(countMonthLabel(monthKey + "-01").toUpperCase()) +
-    "</div>";
-  html += usageProblemTables(monthSums);
-
-  // The month's sections in chronological order: its
-  // weeks, with its history periods standing where
-  // their days fall. The current week stands open;
-  // every other section folds shut.
-  const sections = usageMonthWeeks(monthKey)
-    .map(w => ({ start: w.start, kind: 0, week: w }))
-    .concat(history.map(h => ({ start: h.start, kind: 1, hist: h })));
-  sections.sort((a, b) =>
-    String(a.start).localeCompare(String(b.start)) ||
-    (a.kind - b.kind));
-  sections.forEach(s => {
-    if (s.hist) {
-      html += usageHistoryHtml(s.hist);
-      return;
-    }
-    const w = s.week;
-    const isCurrent = w.start <= today && today <= w.end;
-    // The fold head carries the week's problem total,
-    // so the month scans without opening a fold.
-    const wSums = usageProblemSums(problemDays, w);
-    html += "<details class='rc-week'" +
-      (isCurrent ? " open" : "") + "><summary>" +
-      usageDayLabel(w.start) + " to " + usageDayLabel(w.end) +
-      " — " + countNum(wSums.total) + " problems" +
-      (isCurrent ? " · current week" : "") + "</summary>";
-    html += usageProblemTables(wSums);
+    // The month's sections in chronological order: its
+    // weeks, with its history periods standing where
+    // their days fall. The current week stands open;
+    // every other section folds shut.
+    const sections = usageMonthWeeks(monthKey)
+      .map(w => ({ start: w.start, kind: 0, week: w }))
+      .concat(history.map(h => ({ start: h.start, kind: 1, hist: h })));
+    sections.sort((a, b) =>
+      String(a.start).localeCompare(String(b.start)) ||
+      (a.kind - b.kind));
+    sections.forEach(s => {
+      if (s.hist) {
+        html += usageHistoryHtml(s.hist);
+        return;
+      }
+      const w = s.week;
+      const isCurrent = w.start <= today && today <= w.end;
+      // The fold head carries the week's problem total,
+      // so the month scans without opening a fold.
+      const wSums = usageProblemSums(problemDays, w);
+      html += "<details class='rc-week'" +
+        (isCurrent ? " open" : "") + "><summary>" +
+        usageDayLabel(w.start) + " to " + usageDayLabel(w.end) +
+        " — " + countNum(wSums.total) +
+        usageProblemWord(wSums.total) +
+        (isCurrent ? " · current week" : "") + "</summary>";
+      html += usageProblemTables(wSums);
+      html += "</details>";
+    });
     html += "</details>";
   });
   return html;
@@ -4592,9 +4637,8 @@ async function usageViewCall() {
 }
 
 // The loaded document, the shared cycle count, and the
-// problems section's picked month, kept so the month
-// menu re-renders from what already stands — no second
-// read for a change of month.
+// month the problems section stands open on, kept with
+// what already stands — no second read to re-render.
 let usageDocCache = null;
 let usageCheckinsCache = null;
 let reportProblemsMonth = null;
@@ -4611,9 +4655,10 @@ function renderUsage() {
     usageCheckinsCache ? usageCheckinsCache.shared : undefined);
 }
 
-// The Fleet Report page's PROBLEMS section, from the
+// The Fleet Report page's Problems section, from the
 // same loaded document — every account's own problems
-// on its own report page.
+// on its own report page. Every month renders as a
+// fold; there is no menu to wire.
 function renderReportProblems() {
   const host = document.getElementById("reportProblems");
   if (!host || !usageDocCache) return;
@@ -4621,13 +4666,6 @@ function renderReportProblems() {
     month: reportProblemsMonth || undefined,
     today: usageDayIso(new Date()),
   });
-  const sel = document.getElementById("reportProblemsMonthSel");
-  if (sel) {
-    sel.addEventListener("change", () => {
-      reportProblemsMonth = sel.value;
-      renderReportProblems();
-    });
-  }
 }
 
 async function loadUsage(orgIds) {
@@ -4681,7 +4719,7 @@ async function loadUsage(orgIds) {
     }
     const host = document.getElementById("reportProblems");
     if (host) {
-      host.innerHTML = "<div class='rc-sec'>PROBLEMS</div>" +
+      host.innerHTML = "<div class='rc-sec-head'>Problems</div>" +
         "<div class='rc-line'>Problems could not be loaded — " +
         usageEsc(e.code || e.message || e) + "</div>";
     }
