@@ -195,8 +195,9 @@
   }
   .update-banner .ub-line { font-size: 13.5px; line-height: 1.45; }
   /* Fleet watch panel (December 22, 2026): a per-organization
-     client panel standing directly under the organization's
-     fleet card — see the script at WATCH_PANELS. It carries
+     client panel standing at the very top of the organization's
+     fleet page, before its fleet card — see the script at
+     WATCH_PANELS. It carries
      the update banner's dress (the page background, the gold
      edge, the gold head voice) and speaks in dollars and
      plain words only: what the watch is, what it cost, what
@@ -3147,13 +3148,15 @@ async function loadFleet(user) {
           ? "<table><tr><th>Unit</th><th>Status</th><th>Platform</th><th>Last activity</th></tr>" + rows + "</table>"
           : "<div class='note'>No units yet.</div>")) +
       "</div>";
-    (isClientOrg ? clientHost : host).appendChild(card);
-    // The fleet watch panel (December 22, 2026): stands
-    // directly under the organization's own card, in the
-    // same host, whenever WATCH_PANELS carries an entry for
-    // the organization — the client's own standing picture,
-    // on the client's own fleet page, and on the operator's
-    // Clients page in the same words (client parity).
+    // The fleet watch panel (December 22, 2026): stands at
+    // the very TOP of the organization's fleet page — before
+    // its fleet card, the first thing seen — whenever
+    // WATCH_PANELS carries an entry for the organization:
+    // the client's own standing picture, on the client's own
+    // fleet page, and on the operator's Clients page in the
+    // same words (client parity). Anthony's order (December
+    // 22, 2026): it does not sit at the bottom of the page,
+    // where it would go unseen.
     const watchHtml = watchPanelHtml(org.id);
     if (watchHtml) {
       const watchPanel = document.createElement("div");
@@ -3162,6 +3165,7 @@ async function loadFleet(user) {
       watchPanel.innerHTML = watchHtml;
       (isClientOrg ? clientHost : host).appendChild(watchPanel);
     }
+    (isClientOrg ? clientHost : host).appendChild(card);
     renderedOrgs.push(org.id);
     // The company's box on the Playlist Management page (the
     // refinement): the fleet card's own summary/body form,
