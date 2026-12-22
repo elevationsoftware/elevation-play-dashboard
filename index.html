@@ -735,11 +735,6 @@
     <div id="fleetErr" class="err"></div>
     <div id="fleetView">
       <div id="alerts" class="alerts" hidden></div>
-      <div id="clientNotices" class="client-notices" hidden>
-        <div class="cn-head" id="clientNoticesHead">NOTICES FROM ELEVATION SOFTWARE</div>
-        <div id="clientNoticesList"></div>
-        <div id="clientNoticesLine" class="cmd-line"></div>
-      </div>
       <div id="noticeCtl" class="notice-ctl" hidden>
         <div class="nc-head">UPDATE NOTICE</div>
         <div id="noticeResults"></div>
@@ -2770,7 +2765,7 @@ async function loadFleet(user) {
   // section hidden, never a fabricated notice. (Restored
   // December 22, 2026: the card was lost when the dashboard
   // lineage moved; the door and the store never went away.)
-  loadClientNotices();
+  await loadClientNotices();
   // The fleet SEARCH on a client account searches his
   // units — it lifts a named phone to the top of his one
   // card — so the field stands for him too, worded for
@@ -3257,6 +3252,23 @@ async function loadFleet(user) {
       watchPanel.dataset.watchPanel = org.id;
       watchPanel.innerHTML = watchHtml;
       (isClientOrg ? clientHost : host).appendChild(watchPanel);
+    }
+    // The client notice board (December 13, 2026; restored
+    // per-organization December 22, 2026, Anthony's
+    // direction): the organization's open notices stand on
+    // its own fleet page, beside the fleet watch panel — on
+    // the client's own account and on the operator's Clients
+    // page in the same words — until the client acknowledges
+    // them. An organization with no open notices renders
+    // nothing here.
+    const noticeHtml = noticePanelHtml(org.id);
+    if (noticeHtml) {
+      const noticePanel = document.createElement("div");
+      noticePanel.className = "client-notices";
+      noticePanel.dataset.noticePanel = org.id;
+      noticePanel.innerHTML = noticeHtml;
+      (isClientOrg ? clientHost : host).appendChild(noticePanel);
+      wireNoticePanel(noticePanel);
     }
     (isClientOrg ? clientHost : host).appendChild(card);
     renderedOrgs.push(org.id);
@@ -5047,16 +5059,28 @@ document.getElementById("supportSendBtn").addEventListener("click", async () => 
 
 // --- Client notice board ----------------------------------
 // The notices Elevation posts when a client's fleet needs
-// the client's own hands (December 13, 2026): they stand at
-// the top of the fleet view until acknowledged. The body
-// carries ONLY the action (and, for an acknowledgement, the
-// notice's id): no organization, no account —
-// eps-client-notices-view derives the caller from the
-// signed-in session inside the database and scopes the
-// answer there: a client sees its own organization's open
-// notices alone and acknowledges them here; the owner sees
-// every organization's, read-only (no button renders, and
-// the door refuses an owner acknowledgement besides).
+// the client's own hands (December 13, 2026): each stands on
+// its own organization's fleet page — the same page the
+// fleet watch panel stands on — on the client's own account
+// and on the operator's Clients page alike (client parity),
+// until the client acknowledges it. The board loads with the
+// fleet: loadClientNotices fills the per-organization map
+// from eps-client-notices-view, whose definer scopes the
+// answer inside the database (a client caller its own
+// organization's notices alone; the owner every
+// organization's, read-only — no Acknowledge button renders
+// for the owner, and the door refuses an owner
+// acknowledgement besides). The fleet render then stands a
+// notice card on each organization page that has open
+// notices. An organization with none renders nothing, and
+// the owner's own organization carries none — the board
+// never stands on the owner's own page. (Restored and moved
+// per-organization December 22, 2026, Anthony's direction:
+// the card was lost when the dashboard lineage moved; the
+// door and the store never went away.)
+
+let clientNoticesByOrg = {};
+let clientNoticesScope = null;
 
 async function clientNoticesCall(action, noticeId) {
   const { data: { session } } = await client.auth.getSession();
@@ -5081,74 +5105,67 @@ async function clientNoticesCall(action, noticeId) {
   return payload;
 }
 
-function clientNoticesSetLine(text, bad) {
-  const line = document.getElementById("clientNoticesLine");
-  if (!line) return;
-  line.textContent = text || "";
-  line.className = "cmd-line" + (bad ? " bad" : "");
-}
-
 const CLIENT_NOTICE_KIND_HEADS = {
   escalation: "NEEDS YOUR ATTENTION",
   battery: "BATTERY",
   info: "FOR YOUR INFORMATION",
 };
 
-function renderClientNotices(board) {
-  const section = document.getElementById("clientNotices");
-  const list = document.getElementById("clientNoticesList");
-  const head = document.getElementById("clientNoticesHead");
-  if (!section || !list) return;
-  const notices = (board && board.notices) || [];
-  if (!notices.length) { section.hidden = true; return; }
-  const isOwner = board.scope === "owner";
-  // Anthony's ruling (December 22, 2026): the board is the
-  // client's surface — it never stands on the owner's page.
-  if (isOwner) { section.hidden = true; return; }
-  if (head) {
-    head.textContent = isOwner
-      ? "CLIENT NOTICES — OPEN"
-      : "NOTICES FROM ELEVATION SOFTWARE";
+async function loadClientNotices() {
+  clientNoticesByOrg = {};
+  clientNoticesScope = null;
+  try {
+    const board = await clientNoticesCall("list");
+    clientNoticesScope = (board && board.scope) || null;
+    ((board && board.notices) || []).forEach(n => {
+      (clientNoticesByOrg[n.organization_id] =
+        clientNoticesByOrg[n.organization_id] || []).push(n);
+    });
+  } catch (e) {
+    // A failed read leaves every page without a board —
+    // never a fabricated notice.
+    clientNoticesByOrg = {};
+    clientNoticesScope = null;
   }
-  list.innerHTML = notices.map(n => {
+}
+
+function noticePanelHtml(orgId) {
+  const notices = clientNoticesByOrg[orgId] || [];
+  if (!notices.length) return "";
+  const isOwner = clientNoticesScope === "owner";
+  const items = notices.map(n => {
     const meta = [
       CLIENT_NOTICE_KIND_HEADS[n.kind] || "NOTICE",
       n.unit_label ? "UNIT " + n.unit_label : null,
-      isOwner ? orgInitials(n.organization_name) : null,
       when(n.created_at),
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(" \u00b7 ");
     const ack = isOwner ? "" :
       '<div class="cn-actions"><button type="button" class="ctl-btn primary" ' +
       'data-notice-ack="' + esc(n.notice_id) + '">ACKNOWLEDGE</button></div>';
-    return '<div class="cn-item"><div class="cn-meta">' + esc(meta) + "</div>" +
+    return '<div class="cn-item" data-notice-item="' + esc(n.notice_id) + '">' +
+      '<div class="cn-meta">' + esc(meta) + "</div>" +
       '<div class="cn-msg">' + esc(n.message) + "</div>" + ack + "</div>";
   }).join("");
-  list.querySelectorAll("[data-notice-ack]").forEach(btn => {
+  return '<div class="cn-head">NOTICES FROM ELEVATION SOFTWARE</div>' + items;
+}
+
+function wireNoticePanel(panel) {
+  panel.querySelectorAll("[data-notice-ack]").forEach(btn => {
     btn.addEventListener("click", async () => {
       const noticeId = btn.getAttribute("data-notice-ack");
       btn.disabled = true;
-      clientNoticesSetLine("ACKNOWLEDGING…");
       try {
         await clientNoticesCall("ack", noticeId);
-        clientNoticesSetLine("");
+        const item = panel.querySelector(
+          '[data-notice-item="' + noticeId + '"]');
+        if (item) item.remove();
+        if (!panel.querySelector(".cn-item")) panel.remove();
         await loadClientNotices();
       } catch (e) {
-        clientNoticesSetLine("ACKNOWLEDGE FAILED — " + (e.code || e.message || e), true);
         btn.disabled = false;
       }
     });
   });
-  section.hidden = false;
-}
-
-async function loadClientNotices() {
-  try {
-    const board = await clientNoticesCall("list");
-    renderClientNotices(board);
-  } catch (e) {
-    const section = document.getElementById("clientNotices");
-    if (section) section.hidden = true;
-  }
 }
 
 async function enterDashboard(user) {
