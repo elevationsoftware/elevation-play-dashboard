@@ -724,6 +724,7 @@
             <button id="usageNavBtn" class="menu-item">Usage</button>
             <button id="clientsNavBtn" class="menu-item" hidden>Clients</button>
             <button id="subsNavBtn" class="menu-item" hidden>Subscriptions</button>
+            <button id="supportNavBtn" class="menu-item" hidden>Contact Support</button>
             <button id="rainBtn" class="menu-item">Gold Rush</button>
             <button id="wizardBtn" class="menu-item" hidden>The Wizard</button>
             <button id="downloadBtn" class="menu-item">Download the app</button>
@@ -749,15 +750,6 @@
       <input id="fleetSearch" class="fleet-search" type="search" placeholder="Search companies and units" aria-label="Search companies and units">
       <div id="orgs"></div>
       <div id="noMatch" class="note" hidden>No companies or units match.</div>
-      <div id="supportCtl" class="support-ctl" hidden>
-        <div class="sc-head">CONTACT SUPPORT</div>
-        <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
-        <textarea id="supportText" maxlength="4000" rows="5" placeholder="Describe the problem" aria-label="Support message"></textarea>
-        <div class="sc-actions">
-          <button id="supportSendBtn" type="button" class="ctl-btn primary">SUBMIT</button>
-        </div>
-        <div id="supportLine" class="cmd-line"></div>
-      </div>
     </div>
     <div id="clientsView" hidden>
       <div class="view-head">CLIENTS</div>
@@ -782,6 +774,17 @@
     <div id="subscriptionsView" hidden>
       <div class="view-head">SUBSCRIPTIONS</div>
       <div id="subPlans"></div>
+    </div>
+    <div id="supportView" hidden>
+      <div class="view-head">CONTACT SUPPORT</div>
+      <div id="supportCtl" class="support-ctl" hidden>
+        <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
+        <textarea id="supportText" maxlength="4000" rows="5" placeholder="Describe the problem" aria-label="Support message"></textarea>
+        <div class="sc-actions">
+          <button id="supportSendBtn" type="button" class="ctl-btn primary">SUBMIT</button>
+        </div>
+        <div id="supportLine" class="cmd-line"></div>
+      </div>
     </div>
     <div id="countView" hidden>
       <div class="view-head" id="countHead">Count</div>
@@ -1047,7 +1050,7 @@ let renderedOrgs = [];     // org ids rendered by the latest loadFleet, in displ
 // every company (management is occasional, and the Elevation
 // box holds the whole pool), and their toggles persist under
 // their OWN key, separate from the fleet cards' choices.
-let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions' | 'count' | 'usage'
+let currentView = "fleet";  // 'fleet' | 'playlists' | 'clients' | 'reports' | 'subscriptions' | 'count' | 'usage' | 'support'
 const plOrgExpanded = {};   // org id -> bool: the playlist boxes' expansion choices
 try {
   const savedPl = JSON.parse(localStorage.getItem("epsPlOrgExpanded") || "{}");
@@ -1064,6 +1067,7 @@ function applyView() {
   const subscriptionsView = document.getElementById("subscriptionsView");
   const countView = document.getElementById("countView");
   const usageView = document.getElementById("usageView");
+  const supportView = document.getElementById("supportView");
   if (fleetView) fleetView.hidden = currentView !== "fleet";
   if (playlistView) playlistView.hidden = currentView !== "playlists";
   if (clientsView) clientsView.hidden = currentView !== "clients";
@@ -1071,12 +1075,14 @@ function applyView() {
   if (subscriptionsView) subscriptionsView.hidden = currentView !== "subscriptions";
   if (countView) countView.hidden = currentView !== "count";
   if (usageView) usageView.hidden = currentView !== "usage";
+  if (supportView) supportView.hidden = currentView !== "support";
 }
 
 function setView(name) {
   currentView = (name === "playlists" || name === "clients" ||
     name === "reports" || name === "subscriptions" ||
-    name === "count" || name === "usage") ? name : "fleet";
+    name === "count" || name === "usage" ||
+    name === "support") ? name : "fleet";
   try { localStorage.setItem("epsDashView", currentView); } catch (e) {}
   applyView();
   // Opening the report page is what "checking the fleet
@@ -2726,18 +2732,22 @@ async function loadFleet(user) {
   if (noticeCtl) noticeCtl.hidden = !seesRoot;
   // The SUPPORT section is that gate's exact inverse: it
   // renders on client accounts only (an account that sees
-  // no root organization), standing at the foot of the
-  // fleet view — the page every client lands on. It stood
-  // on the Subscriptions page from December 14, 2026 until
-  // December 22, 2026, but Subscriptions is operator-only,
-  // which left clients unable to reach it; Anthony directed
-  // it back where a client can get to it. The owner never
+  // no root organization), standing on its own page —
+  // Contact Support, in the client's menu (Anthony,
+  // December 22, 2026: support is a page of its own, not a
+  // section inside another page). It stood on the
+  // Subscriptions page from December 14, 2026, and briefly
+  // at the foot of the fleet view on December 22, 2026,
+  // before Anthony gave it its own page the same evening.
+  // The owner never
   // sees it — and eps-support's own identity definer
   // refuses an owner-side caller inside the database
   // besides, so the section is a convenience; the gate
   // never moved.
   const supportCtl = document.getElementById("supportCtl");
   if (supportCtl) supportCtl.hidden = seesRoot;
+  const supportNavBtn = document.getElementById("supportNavBtn");
+  if (supportNavBtn) supportNavBtn.hidden = seesRoot;
   // The CLIENT NOTICE BOARD loads with the fleet, on every
   // account: the door behind it (eps-client-notices-view)
   // scopes the answer inside the database — a client caller
@@ -2773,14 +2783,16 @@ async function loadFleet(user) {
   if (reportCtl) reportCtl.hidden = false;
   const reportsNavBtn = document.getElementById("reportsNavBtn");
   if (reportsNavBtn) reportsNavBtn.hidden = false;
-  // The SUBSCRIPTIONS menu item is the operator's alone
-  // (Anthony, December 22, 2026): the item stands in
-  // Anthony's menu and in no client's — the client view
-  // follows the same menu order minus the operator-only
-  // items (Clients, Subscriptions). The page itself is
-  // unchanged; only the menu item is gated here.
+  // The SUBSCRIPTIONS menu item stands on EVERY account
+  // (Anthony, December 22, 2026, evening correction): it
+  // was gated to the operator alone earlier that day, and
+  // Anthony reversed it the same evening — the page was
+  // always the client's own (his plan, his subscription,
+  // cancel and resubscribe), and the owner's copy exists
+  // so he can see what the client sees. Only the Clients
+  // and Usage items are the operator's alone.
   const subsNavBtn = document.getElementById("subsNavBtn");
-  if (subsNavBtn) subsNavBtn.hidden = !seesRoot;
+  if (subsNavBtn) subsNavBtn.hidden = false;
   // The USAGE menu item is the operator's alone too
   // (Anthony, December 22, 2026 — the restructure): the
   // minimized Usage page is the company's own Supabase
@@ -2803,6 +2815,9 @@ async function loadFleet(user) {
   // the owner viewed Usage, signed out, and a client
   // account signed in on the same browser.
   if (!seesRoot && currentView === "usage") setView("fleet");
+  // The same courtesy for the Contact Support view: it is a
+  // client page, and an owner account must never land on it.
+  if (seesRoot && currentView === "support") setView("fleet");
   // The SUBSCRIPTIONS page stands on every account — a
   // client sees its own organization's plan; the owner
   // account sees the mirror (see renderSubscriptions). It
@@ -4976,8 +4991,8 @@ function renderSubscriptions(orgs, seesRoot) {
 // --- Client support (client-side) -------------------------
 // The client's own door to Elevation support (November 13,
 // 2026): the section stands on client accounts only, on
-// the Subscriptions page (moved off the fleet view's head
-// by the client-side sweep, December 14, 2026)
+// its own Contact Support page (its own page since
+// December 22, 2026, Anthony's direction)
 // (loadFleet's inverse gate — the owner never sees it). The
 // body carries ONLY the client's words: no organization, no
 // account, no address — eps-support derives all of it from
@@ -5558,6 +5573,7 @@ document.getElementById("clientsNavBtn").addEventListener("click", () => setView
 document.getElementById("playlistNavBtn").addEventListener("click", () => setView("playlists"));
 document.getElementById("reportsNavBtn").addEventListener("click", () => setView("reports"));
 document.getElementById("subsNavBtn").addEventListener("click", () => setView("subscriptions"));
+document.getElementById("supportNavBtn").addEventListener("click", () => setView("support"));
 document.getElementById("countNavBtn").addEventListener("click", () => setView("count"));
 document.getElementById("usageNavBtn").addEventListener("click", () => setView("usage"));
 // THE COUNT's name stands in one constant (COUNT_NAME, in
