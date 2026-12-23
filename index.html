@@ -2745,9 +2745,22 @@ async function loadFleet(user) {
   // besides, so the section is a convenience; the gate
   // never moved.
   const supportCtl = document.getElementById("supportCtl");
-  if (supportCtl) supportCtl.hidden = seesRoot;
+  if (supportCtl) supportCtl.hidden = false;
   const supportNavBtn = document.getElementById("supportNavBtn");
-  if (supportNavBtn) supportNavBtn.hidden = seesRoot;
+  if (supportNavBtn) supportNavBtn.hidden = false;
+  // On the OWNER's account the page is a mirror (Anthony,
+  // December 22, 2026): he sees exactly what his client
+  // sees, read-only — the door refuses an owner-side send
+  // in the database besides. The client's messages come to
+  // Motion, who handles them; Anthony sees them in his
+  // morning briefing.
+  if (seesRoot) {
+    const oField = document.getElementById("supportText");
+    const oBtn = document.getElementById("supportSendBtn");
+    if (oField) oField.disabled = true;
+    if (oBtn) oBtn.disabled = true;
+    supportSetLine("This is exactly what your client sees. His messages come to Motion, who handles them — you see them in your morning briefing.");
+  }
   // The CLIENT NOTICE BOARD loads with the fleet, on every
   // account: the door behind it (eps-client-notices-view)
   // scopes the answer inside the database — a client caller
@@ -2815,9 +2828,6 @@ async function loadFleet(user) {
   // the owner viewed Usage, signed out, and a client
   // account signed in on the same browser.
   if (!seesRoot && currentView === "usage") setView("fleet");
-  // The same courtesy for the Contact Support view: it is a
-  // client page, and an owner account must never land on it.
-  if (seesRoot && currentView === "support") setView("fleet");
   // The SUBSCRIPTIONS page stands on every account — a
   // client sees its own organization's plan; the owner
   // account sees the mirror (see renderSubscriptions). It
