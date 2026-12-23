@@ -749,6 +749,14 @@
       <input id="fleetSearch" class="fleet-search" type="search" placeholder="Search companies and units" aria-label="Search companies and units">
       <div id="orgs"></div>
       <div id="noMatch" class="note" hidden>No companies or units match.</div>
+      <div id="supportCtl" class="support-ctl" hidden>
+        <div class="sc-head">CONTACT SUPPORT</div>
+        <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
+        <textarea id="supportText" maxlength="4000" rows="5" placeholder="Describe the problem" aria-label="Support message"></textarea>
+        <div class="sc-actions">
+          <button id="supportSendBtn" type="button" class="ctl-btn primary">SUBMIT</button>
+        </div>
+        <div id="supportLine" class="cmd-line"></div>
     </div>
     <div id="clientsView" hidden>
       <div class="view-head">CLIENTS</div>
@@ -773,14 +781,6 @@
     <div id="subscriptionsView" hidden>
       <div class="view-head">SUBSCRIPTIONS</div>
       <div id="subPlans"></div>
-      <div id="supportCtl" class="support-ctl" hidden>
-        <div class="sc-head">CONTACT SUPPORT</div>
-        <div class="sc-line">Questions or problems with your fleet — write to Elevation support here. Your account is attached automatically, and replies go to your account email.</div>
-        <textarea id="supportText" maxlength="4000" rows="5" placeholder="Describe the problem" aria-label="Support message"></textarea>
-        <div class="sc-actions">
-          <button id="supportSendBtn" type="button" class="ctl-btn primary">SUBMIT</button>
-        </div>
-        <div id="supportLine" class="cmd-line"></div>
       </div>
     </div>
     <div id="countView" hidden>
@@ -2726,11 +2726,13 @@ async function loadFleet(user) {
   if (noticeCtl) noticeCtl.hidden = !seesRoot;
   // The SUPPORT section is that gate's exact inverse: it
   // renders on client accounts only (an account that sees
-  // no root organization), standing on the Subscriptions
-  // page — it stood at the top of the fleet view until the
-  // client-side sweep (December 14, 2026) moved it off the
-  // fleet's page, whose one job is the fleet. The owner
-  // never sees it — and eps-support's own identity definer
+  // no root organization), standing at the foot of the
+  // fleet view — the page every client lands on. It stood
+  // on the Subscriptions page from December 14, 2026 until
+  // December 22, 2026, but Subscriptions is operator-only,
+  // which left clients unable to reach it; Anthony directed
+  // it back where a client can get to it. The owner never
+  // sees it — and eps-support's own identity definer
   // refuses an owner-side caller inside the database
   // besides, so the section is a convenience; the gate
   // never moved.
