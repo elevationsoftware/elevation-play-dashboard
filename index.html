@@ -4070,11 +4070,32 @@ function countMonthLabel(isoMonth) {
   return COUNT_MONTH_NAMES[m - 1] + " " + parts[0];
 }
 
+// A single day, in plain words ("December 12, 2026").
+function countDayLabel(isoDay) {
+  const parts = String(isoDay || "").split("-");
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (!(y > 0) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) {
+    return "";
+  }
+  return COUNT_MONTH_NAMES[m - 1] + " " + d + ", " + y;
+}
+
 // The month's own start and end dates, in plain words —
 // a count always names the day it started (Anthony,
 // December 22, 2026: a day count out of the month with no
-// starting date is a poor design).
-function countMonthStartLabel(isoMonth) {
+// starting date is a poor design). The start day is the
+// month's first counted day as the back end measures it
+// (first_counted_day, December 25, 2026): the earliest
+// day standing in the fleet's daily records that month —
+// December 2026 counted from December 12, not the first
+// of the month the page once invented. The first of the
+// month stands only as the fallback for an answer that
+// carries no measured day.
+function countMonthStartLabel(isoMonth, firstDayIso) {
+  const measured = countDayLabel(firstDayIso);
+  if (measured) return measured;
   const parts = String(isoMonth || "").split("-");
   const m = parseInt(parts[1], 10);
   if (!parts[0] || !(m >= 1 && m <= 12)) return "";
@@ -4192,7 +4213,8 @@ function renderCountDial(months, rates) {
       ? Math.min(100, (curCombined / prevCombined) * 100) : 100;
     caption = countMonthLabel(key + "-01") + " so far — " +
       countMoney(curCombined) + " estimated since " +
-      countMonthStartLabel(key + "-01") + ", against " +
+      countMonthStartLabel(key + "-01",
+        current ? current.first_counted_day : null) + ", against " +
       countMonthLabel(previous.month) + "'s full month at " +
       countMoney(prevCombined) + ".";
   } else {
@@ -4204,7 +4226,9 @@ function renderCountDial(months, rates) {
        now.getSeconds()) / 86400;
     pct = Math.min(100, (elapsed / daysInMonth) * 100);
     caption = "No earlier month yet — this count started " +
-      countMonthStartLabel(key + "-01") + ", and the dial fills as " +
+      countMonthStartLabel(key + "-01",
+        current ? current.first_counted_day : null) +
+      ", and the dial fills as " +
       countMonthLabel(key + "-01") + " goes by (" +
       now.getDate() + " of " + daysInMonth + " days in).";
   }
@@ -4250,7 +4274,7 @@ function renderCountMonth(month, prev, rates, open) {
     countCurrentMonthKey();
   wrap.appendChild(reportEl("summary", null,
     countMonthLabel(month.month) + " — " +
-    countMonthStartLabel(month.month) + " to " +
+    countMonthStartLabel(month.month, month.first_counted_day) + " to " +
     countMonthEndLabel(month.month) +
     (isCurrent ? " · current month" : "")));
   const est = countEstimate(month, rates);
