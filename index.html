@@ -961,7 +961,7 @@ const unitDisabled = {};  // unit id -> bool: operator_disabled as currently ren
 // command, a disable standing from either source, an
 // organization suspended or revoked. It renders only while at
 // least one condition stands.
-const UNIT_SILENCE_MS = 20 * 60 * 1000;  // a unit is silent after 20 minutes without a check-in
+const UNIT_SILENCE_MS = 3 * 60 * 1000;  // a unit is silent after 3 minutes without a check-in — matched to the server escalation (December 25, 2026), so the NOT REPORTING label lands at the same moment the server escalates
 const unitStatusHtml = {};  // unit id -> the status cell's rendered depth (restored when a server disable lifts)
 
 // Step 7 Part 4 — the finishing pieces.
@@ -1532,6 +1532,17 @@ function platLabel(stored) {
 // not yet granted) keeps the standing derivation —
 // reported_platform, then current_platform — unchanged.
 function platformCellLabel(rt) {
+  // Under a silence past the threshold the cell answers
+  // nothing (December 25, 2026): the letter names the app
+  // that is playing, and a unit that has stopped reporting
+  // has offered no such fact since its last check-in — the
+  // row's word is NOT REPORTING and its LAST ACTIVITY line
+  // carries the age.
+  if (rt && rt.last_checkin_at &&
+      Date.now() - Date.parse(rt.last_checkin_at) >
+        UNIT_SILENCE_MS) {
+    return "—";
+  }
   if (rt && rt.media_observed) return platLabel(rt.music_platform);
   return platLabel((rt && rt.reported_platform) || (rt && rt.current_platform));
 }
@@ -1549,6 +1560,27 @@ function lastActivityText(rt) {
   if (diff < 60 * 60 * 1000) return Math.max(1, Math.floor(diff / 60000)) + "M AGO · " + clock;
   if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + "H AGO · " + clock;
   return Math.floor(diff / 86400000) + "D AGO · " + clock;
+}
+
+// A reported fact's freshness (December 25, 2026): the
+// runtime row carries an instant for every fact it holds
+// (music_fact_at, battery_fact_at, ads_fact_at,
+// streams_fact_at, dispatch_failed_at, media_fact_at),
+// and until this build no display read them — a silent
+// unit's battery, counts, and last failure stood on its
+// card as if current for as long as the silence lasted
+// (ROOT's frozen ADS TODAY 48, December 25, 2026). A fact
+// older than the silence threshold is not a current fact:
+// the lines that render one omit it, and the row's LAST
+// ACTIVITY line and NOT REPORTING word state the age and
+// the state plainly. A fact with no instant (an older
+// build) keeps the standing behavior — absence of a clock
+// is not evidence of staleness.
+function factStale(ts) {
+  if (!ts) return false;
+  const t = Date.parse(ts);
+  if (isNaN(t)) return false;
+  return Date.now() - t > UNIT_SILENCE_MS;
 }
 
 // A silence duration in plain words, for the alert line.
@@ -1663,6 +1695,7 @@ function sessionTimesText(rt) {
 // the card showed the dead session's platform for an hour).
 function sessionMarkerText(rt) {
   if (!rt || !rt.media_fact_at) return null;
+  if (factStale(rt.media_fact_at)) return null;
   return rt.conducting ? "SESSION" : "NO SESSION";
 }
 
@@ -1710,6 +1743,12 @@ const DISPATCH_CATEGORY_LABEL = {
 
 function dispatchFailureLabel(rt) {
   if (!rt || !rt.dispatch_category) return null;
+  // The failure's platform rides the line (December 25,
+  // 2026) — a press that failed on YouTube and one that
+  // failed on Apple are different fixes — and a failure
+  // older than the silence threshold is history, not the
+  // unit's standing state.
+  if (factStale(rt.dispatch_failed_at)) return null;
   const cat = DISPATCH_CATEGORY_LABEL[rt.dispatch_category];
   if (!cat) return null;
   const id = String(rt.dispatch_action || "");
@@ -1717,7 +1756,23 @@ function dispatchFailureLabel(rt) {
   if (id.indexOf(":shuffle:") >= 0) act = "SHUFFLE PRESS";
   else if (id.indexOf(":play:") >= 0) act = "PLAY PRESS";
   else if (id) act = "PRESS";
-  return (act ? act + " · " : "") + cat;
+  const plat = dispatchPlatformWord(rt) || failurePlatformWord(rt);
+  return (plat ? plat + " · " : "") +
+    (act ? act + " · " : "") + cat;
+}
+
+// The dispatch failure's own platform (December 25, 2026,
+// 1.0.32): the platform the failed press belonged to, as
+// the phone reported it with the failure itself — the
+// failure's own fact, ahead of the standing-session
+// derivation in failurePlatformWord, which remains the
+// music facts' source. A phone on an older build reports
+// none and the line falls back exactly as before.
+function dispatchPlatformWord(rt) {
+  const p = rt && rt.dispatch_platform;
+  if (p === "apple_music") return "A";
+  if (p === "youtube") return "Y";
+  return null;
 }
 
 // The battery line (1.0.16, November 11, 2026): the unit's
@@ -1729,6 +1784,7 @@ function dispatchFailureLabel(rt) {
 function batteryText(rt) {
   if (!rt || typeof rt.battery_percent !== "number" ||
       !Number.isFinite(rt.battery_percent)) return null;
+  if (factStale(rt.battery_fact_at)) return null;
   return "BATTERY " + Math.round(rt.battery_percent) + "%" +
     (rt.battery_charging === true ? " · CHARGING" : "");
 }
@@ -1744,6 +1800,7 @@ function batteryText(rt) {
 function adsText(rt) {
   if (!rt || typeof rt.ads_today !== "number" ||
       !Number.isFinite(rt.ads_today)) return null;
+  if (factStale(rt.ads_fact_at)) return null;
   return "ADS TODAY " + Math.round(rt.ads_today);
 }
 
@@ -1756,6 +1813,7 @@ function adsText(rt) {
 function streamsText(rt) {
   if (!rt || typeof rt.streams_today !== "number" ||
       !Number.isFinite(rt.streams_today)) return null;
+  if (factStale(rt.streams_fact_at)) return null;
   return "STREAMS TODAY " + Math.round(rt.streams_today);
 }
 
@@ -1791,14 +1849,32 @@ function liveWindowNote(rt) {
 // the incoming platform is the other one from the retiring
 // session's — the closing session's reported platform while
 // it closes, the last session's once it has ended.
+// The platform a standing failure belongs to, as the
+// standing single letter (December 25, 2026): the session's
+// platform as the phone reported it — the same source the
+// START seed reads. A failure line that does not name its
+// platform cannot be acted on; the word and the alert both
+// carry it from here — as the letter, never spelled out:
+// platforms render as single letters on every visible
+// surface (the platLabel convention).
+function failurePlatformWord(rt) {
+  const p = (rt && rt.reported_platform) || (rt && rt.current_platform);
+  if (p === "apple") return "A";
+  if (p === "youtube") return "Y";
+  return null;
+}
+
 function musicWordStatusOf(rt, entry) {
   const w = rt.music_word;
   if (w === "playing") {
     return { word: "PLAYING", entry: entry, standing: true };
   }
   if (w === "not_playing") {
+    const reason = musicReasonLabel(rt.music_reason);
+    const plat = failurePlatformWord(rt);
     return { word: "NOT PLAYING", entry: entry,
-             standing: true, sub: musicReasonLabel(rt.music_reason) };
+             standing: true,
+             sub: [plat, reason].filter(Boolean).join(" · ") || null };
   }
   if (w === "switching") {
     const retiring = rt.conducting
@@ -1820,7 +1896,8 @@ function musicWordStatusOf(rt, entry) {
              sub: p ? platLabel(p) : null };
   }
   if (w === "music_never_started") {
-    return { word: "MUSIC NEVER STARTED", entry: entry, standing: true };
+    return { word: "MUSIC NEVER STARTED", entry: entry, standing: true,
+             sub: failurePlatformWord(rt) };
   }
   if (w === "app_never_opened") {
     return { word: "APP NEVER OPENED", entry: entry, standing: true };
@@ -1833,23 +1910,36 @@ function unitStatusOf(u, rt) {
     return { word: String(u.status || "").toUpperCase(), entry: null };
   }
   if (u.operator_disabled) return { word: "DISABLED", entry: null };
+  // NOT REPORTING (December 25, 2026): a unit whose last
+  // check-in is beyond the silence threshold has offered no
+  // fact at all since that check-in — every phone-reported
+  // fact on its row is that old, the music facts included.
+  // The word for that state is NOT REPORTING, never NOT
+  // PLAYING: silence is a fact about the reporting road,
+  // not about the music, and the two were read as one for
+  // as long as this gate lived only inside the conducting
+  // branch and answered NOT PLAYING (ROOT, December 25,
+  // 2026: silent from 6:13 AM, playing in its session the
+  // whole time, the dash reading NOT PLAYING off the
+  // silence; and in the branch below, a silent unit whose
+  // session had closed kept a stale STARTING word for
+  // hours). The gate now stands ahead of every
+  // phone-reported word — the local disable included,
+  // which is itself a reported fact — and behind only the
+  // operator's own server-side disable, which is current
+  // by construction. The system cannot separate a dead
+  // phone from a down connection while it hears nothing;
+  // the sub-line says exactly that.
+  const silentFor = rt.last_checkin_at
+    ? Date.now() - Date.parse(rt.last_checkin_at) : 0;
+  if (rt.last_checkin_at && silentFor > UNIT_SILENCE_MS) {
+    return { word: "NOT REPORTING", entry: null, standing: true,
+             sub: "NO CONTACT — DEAD OR CONNECTION DOWN" };
+  }
   if (rt.local_disabled) return { word: "DISABLED (ON DEVICE)", entry: null };
   if (rt.conducting) {
     // The music truth (November 6, 2026): PLAYING means the
-    // MUSIC is playing, not that a session stands. A unit
-    // whose last check-in is beyond the silence threshold has
-    // offered no fact at all for over twenty minutes — the
-    // word must not keep claiming PLAYING on a stale report;
-    // the silence is its own class, and the system cannot
-    // separate a dead phone from a down connection while it
-    // hears nothing.
-    const silentFor = rt.last_checkin_at
-      ? Date.now() - Date.parse(rt.last_checkin_at) : 0;
-    if (silentFor > UNIT_SILENCE_MS) {
-      return { word: "NOT PLAYING", entry: rt.current_entry || null,
-               standing: true,
-               sub: "NO CONTACT — DEAD OR CONNECTION DOWN" };
-    }
+    // MUSIC is playing, not that a session stands.
     // The phone's music word decides next, when one stands
     // (1.0.17): the judged word outranks the raw fact it was
     // derived to correct. The silence class above still
@@ -2903,10 +2993,17 @@ async function loadFleet(user) {
       // the fact that changed), carries its reason as a
       // sub-line, and does not show the last-session line —
       // that line belongs to units with no session standing.
-      const times = (st.word === "PLAYING" || st.standing)
+      // Under NOT REPORTING the session's times and its
+      // last-session line are the stale report's facts,
+      // not the unit's present state (December 25, 2026):
+      // neither renders — the word and the LAST ACTIVITY
+      // line carry the row until the unit reports again.
+      const times = (st.word !== "NOT REPORTING" &&
+          (st.word === "PLAYING" || st.standing))
         ? sessionTimesText(rt) : null;
-      const last = (st.word === "PLAYING" || st.standing)
-        ? null : lastSessionText(rt);
+      const last = st.word === "NOT REPORTING" ? null
+        : (st.word === "PLAYING" || st.standing)
+          ? null : lastSessionText(rt);
       // The last launch-dispatch failure (visibility build):
       // the same position family as the music reason — a
       // sub-line under the unit's state, in plain words, shown
@@ -2980,19 +3077,41 @@ async function loadFleet(user) {
       // no longer raises or clears this alert — and the two
       // never-started words raise their own named alerts.
       // Wordless units keep the boolean condition exactly.
-      if (rt.music_word) {
+      //
+      // Two December 25, 2026 corrections. FRESHNESS: these
+      // alerts assert a LIVE condition, so they stand only
+      // while the unit is reporting — a unit silent past the
+      // threshold already carries its NO CHECK-IN alert, and
+      // its last music word is a stale fact, not a standing
+      // one (D1 read NOT PLAYING here on a wedged reporting
+      // road while it played fine). PLATFORM: every music
+      // alert names the platform the failure belongs to,
+      // the fact the fix needs first.
+      const musicAlertFresh = !rt.last_checkin_at ||
+        (Date.now() - Date.parse(rt.last_checkin_at) <=
+          UNIT_SILENCE_MS);
+      if (musicAlertFresh && rt.music_word) {
         if (rt.music_word === "not_playing") {
           const reasonLabel = musicReasonLabel(rt.music_reason);
+          const platWord = failurePlatformWord(rt);
           pushAlert(unitName + " — MUSIC NOT PLAYING" +
+            (platWord ? " · " + platWord : "") +
             (reasonLabel ? " · " + reasonLabel : ""));
         } else if (rt.music_word === "music_never_started") {
-          pushAlert(unitName + " — MUSIC NEVER STARTED");
+          const platWord = failurePlatformWord(rt);
+          pushAlert(unitName + " — MUSIC NEVER STARTED" +
+            (platWord ? " · " + platWord : ""));
         } else if (rt.music_word === "app_never_opened") {
-          pushAlert(unitName + " — APP NEVER OPENED");
+          const platWord = failurePlatformWord(rt);
+          pushAlert(unitName + " — APP NEVER OPENED" +
+            (platWord ? " · " + platWord : ""));
         }
-      } else if (rt.conducting && rt.music_active === false) {
+      } else if (musicAlertFresh && rt.conducting &&
+                 rt.music_active === false) {
         const reasonLabel = musicReasonLabel(rt.music_reason);
+        const platWord = failurePlatformWord(rt);
         pushAlert(unitName + " — MUSIC NOT PLAYING" +
+          (platWord ? " · " + platWord : "") +
           (reasonLabel ? " · " + reasonLabel : ""));
       }
       return "<tr data-usearch='" + esc((labelOf[u.id] || u.unit_key).toLowerCase()) + "'><td>" + esc(labelOf[u.id] || u.unit_key) +
@@ -3766,7 +3885,7 @@ function renderReportWeek(row, open) {
         (num(u.ads) === 1 ? " ad · " : " ads · ") +
         num(u.youtube_hours) +
         (num(u.youtube_hours) === 1 ? " hour" : " hours") +
-        " of YouTube";
+        " of Y";
       if (typeof u.ads_per_hour === "number" &&
           Number.isFinite(u.ads_per_hour)) {
         line += " · " + u.ads_per_hour + " ads per hour";
@@ -3801,7 +3920,7 @@ function renderReportWeek(row, open) {
         (num(u.streams) === 1 ? " stream · " : " streams · ") +
         num(u.apple_hours) +
         (num(u.apple_hours) === 1 ? " hour" : " hours") +
-        " of Apple Music";
+        " of A";
       if (typeof u.streams_per_hour === "number" &&
           Number.isFinite(u.streams_per_hour)) {
         line += " · " + u.streams_per_hour + " streams per hour";
@@ -4153,13 +4272,13 @@ function renderCountMonth(month, prev, rates, open) {
     headers.push({ label: "BASIS" });
   }
   const adsRow = [
-    "Ads — YouTube",
+    "Ads — Y",
     { text: countNum(month.ads) },
     { text: countChangeCell(month.ads, prev ? prev.ads : null) },
     { text: countHoursNum(month.youtube_seconds) },
   ];
   const streamsRow = [
-    "Streams — Apple",
+    "Streams — A",
     { text: countNum(month.streams) },
     { text: countChangeCell(month.streams,
       prev ? prev.streams : null) },
@@ -4176,8 +4295,8 @@ function renderCountMonth(month, prev, rates, open) {
       text: est.appleRate
         ? countRateLabel(est.appleRate.rate) +
           " per play, measured from " + countNum(est.appleRate.plays) +
-          " Apple Music plays in EOS Royalties"
-        : "no measured Apple Music rate yet" });
+          " A plays in EOS Royalties"
+        : "no measured A rate yet" });
   }
   wrap.appendChild(countTable(headers, [adsRow, streamsRow],
     est ? "count-wide-month" : "count-wide-month-client"));
@@ -4190,9 +4309,9 @@ function renderCountMonth(month, prev, rates, open) {
     wrap.appendChild(countTable([
       { label: "PHONE" },
       { label: "ADS", num: true },
-      { label: "YOUTUBE HOURS", num: true },
+      { label: "Y HOURS", num: true },
       { label: "STREAMS", num: true },
-      { label: "APPLE HOURS", num: true },
+      { label: "A HOURS", num: true },
     ], units.map(u => [
       u.label || "—",
       { text: countNum(u.ads) },
@@ -4429,12 +4548,35 @@ function usageDayLabel(isoDay) {
 // carry their own slice again; a week's tables never
 // carry history — a period total is never split
 // across weeks.)
+// The per-type sums as a standing list (December 25,
+// 2026, 1.0.32): keyed by kind and platform — a kind the
+// record splits by platform yields one entry per platform
+// ("Music never started" on Apple apart from YouTube),
+// and a platform-less entry is the kind's unsplit rows
+// (history from before the split, and kinds that honestly
+// have no platform). Order: the standing kind order, and
+// within a kind Apple, then YouTube, then the unsplit.
+function usagePerTypeList(perType) {
+  const rank = p => (p === "apple_music" ? 0 :
+    p === "youtube" ? 1 : 2);
+  return USAGE_PROBLEM_ORDER
+    .flatMap(t => Object.keys(perType)
+      .filter(k => perType[k].type === t)
+      .sort((a, b) => rank(perType[a].platform) -
+        rank(perType[b].platform))
+      .map(k => perType[k]));
+}
+
 function usageMergeHistory(sums, history) {
   const perUnit = {};
   const perType = {};
   let total = sums.total;
   sums.perUnit.forEach(r => { perUnit[r.unit] = r.count; });
-  sums.perType.forEach(r => { perType[r.type] = r.count; });
+  sums.perType.forEach(r => {
+    const k = r.type + "|" + (r.platform || "");
+    perType[k] = { type: r.type, platform: r.platform || null,
+      count: r.count };
+  });
   (history || []).forEach(h => {
     total += Number(h.total) || 0;
     (h.per_unit || []).forEach(r => {
@@ -4442,8 +4584,12 @@ function usageMergeHistory(sums, history) {
         (Number(r.count) || 0);
     });
     (h.per_type || []).forEach(r => {
-      perType[r.type] = (perType[r.type] || 0) +
-        (Number(r.count) || 0);
+      const k = r.type + "|" + (r.platform || "");
+      if (!perType[k]) {
+        perType[k] = { type: r.type,
+          platform: r.platform || null, count: 0 };
+      }
+      perType[k].count += Number(r.count) || 0;
     });
   });
   return {
@@ -4451,9 +4597,7 @@ function usageMergeHistory(sums, history) {
     perUnit: Object.keys(perUnit)
       .sort(usageUnitCompare)
       .map(u => ({ unit: u, count: perUnit[u] })),
-    perType: USAGE_PROBLEM_ORDER
-      .filter(t => perType[t])
-      .map(t => ({ type: t, count: perType[t] })),
+    perType: usagePerTypeList(perType),
   };
 }
 
@@ -4480,16 +4624,23 @@ function usageProblemSums(rows, bounds) {
     const n = Number(r.count) || 0;
     total += n;
     perUnit[r.unit] = (perUnit[r.unit] || 0) + n;
-    perType[r.type] = (perType[r.type] || 0) + n;
+    // A row may carry its platform (December 25, 2026,
+    // 1.0.32): the kind's sum splits by it, so the table
+    // can say which platform the failures belong to. A
+    // row without one joins the kind's unsplit entry.
+    const k = r.type + "|" + (r.platform || "");
+    if (!perType[k]) {
+      perType[k] = { type: r.type,
+        platform: r.platform || null, count: 0 };
+    }
+    perType[k].count += n;
   });
   return {
     total,
     perUnit: Object.keys(perUnit)
       .sort(usageUnitCompare)
       .map(u => ({ unit: u, count: perUnit[u] })),
-    perType: USAGE_PROBLEM_ORDER
-      .filter(t => perType[t])
-      .map(t => ({ type: t, count: perType[t] })),
+    perType: usagePerTypeList(perType),
   };
 }
 
@@ -4519,7 +4670,9 @@ function usageProblemTables(sums) {
     sums.perUnit.map(r => [r.unit, countNum(r.count)]));
   html += usageTableHtml("Kind of problem", "Problems",
     sums.perType.map(r => [
-      USAGE_PROBLEM_LABELS[r.type] || r.type,
+      (USAGE_PROBLEM_LABELS[r.type] || r.type) +
+        (r.platform === "apple_music" ? " — A" :
+         r.platform === "youtube" ? " — Y" : ""),
       countNum(r.count)]));
   return html;
 }
