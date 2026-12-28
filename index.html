@@ -4025,16 +4025,21 @@ async function loadFleetReports() {
 // Elevation's. The money lines stand on every account's
 // page alike (December 14, 2026, Anthony's reversal of
 // the counts-only rule): the function's answer carries
-// the measured rates for a client caller too — the same
-// rates the owner sees, measured over the root
-// organization's counting royalties rows, since a client
-// keeps no royalties of its own in EOS; the counts a
-// client estimates from are its own fleet's alone. A
+// the measured rates for a client caller too, so the
+// counts a client estimates from — its own fleet's
+// alone — price at the same rates the owner sees.
+// December 27, 2026, Anthony reversed the table half of
+// that rule: a client's answer now carries the rate
+// VALUES alone — never the plays or earnings they rest
+// on, which are the root organization's analytics and no
+// client's to see. The measured rates themselves stand
+// in their own block at the page's foot, each with the
+// plays it rests on, ONLY on an own-basis answer: the
+// owner's, or a client whose own uploaded reports stand
+// in EOS and built the table from its own rows. A
 // month's streams are
 // estimated at the measured Apple Music rate from EOS
-// Royalties, its ads at the working average below; the
-// measured rates themselves stand in their own block at
-// the page's foot, each with the plays it rests on. The
+// Royalties, its ads at the working average below. The
 // gold dial at the head fills with the current month's
 // combined estimate toward last month's final combined
 // estimate — or, while no earlier month stands, with the
@@ -4426,7 +4431,14 @@ function renderMonthlyCount(doc) {
     list.appendChild(renderCountMonth(
       month, months[i + 1] || null, rates, i === 0));
   });
-  if (Array.isArray(rates)) {
+  // The measured-rates table stands only on an own-basis
+  // answer (December 27, 2026): its rows carry plays and
+  // earnings, which the definer sends only when the rates
+  // were measured over the CALLER's own counting rows.
+  // A shared-basis answer (rate values alone, for the
+  // estimates above) renders no table at the page's foot.
+  if (Array.isArray(rates) && rates.length &&
+      rates[0] && rates[0].plays !== undefined) {
     const block = reportEl("div", "rc-week");
     block.appendChild(reportEl("div", "rc-sec",
       "MEASURED RATES — EOS ROYALTIES"));
