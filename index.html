@@ -89,6 +89,8 @@
      first in every org card's actions row instead. */
   .bar-right { display: flex; align-items: center; gap: 10px; }
   .menu-btn { position: relative; width: auto; height: 38px; margin-top: 0; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); border: 1px solid var(--outline); border-radius: 10px; color: var(--text); font-size: 17px; line-height: 1.2; cursor: pointer; }
+  .refresh-btn { font-size: 12px; letter-spacing: 0.14em; font-weight: 700; color: var(--gold); border-color: var(--gold); }
+  .refresh-btn[disabled] { opacity: 0.55; }
   .menu-panel { position: absolute; right: 0; top: calc(100% + 8px); background: var(--surface); border: 1px solid var(--outline); border-radius: 12px; min-width: 204px; padding: 6px; z-index: 50; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
   .menu-panel[hidden] { display: none; }
   .menu-item { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text); padding: 11px 12px; font-size: 15px; border-radius: 8px; cursor: pointer; margin: 0; }
@@ -735,6 +737,7 @@
     <div class="bar">
       <div class="dim" id="who"></div>
       <div class="bar-right">
+        <button id="pageRefreshBtn" type="button" class="menu-btn refresh-btn">REFRESH</button>
         <div class="menu-wrap">
           <button id="menuBtn" class="menu-btn" aria-label="Menu">&#9776;<span id="wizardDot" class="wizard-dot" hidden></span></button>
           <div id="menuPanel" class="menu-panel" hidden>
@@ -5995,6 +5998,19 @@ document.getElementById("downloadBtn").addEventListener("click", async (ev) => {
     btn.disabled = false;
     btn.textContent = label;
   }
+});
+
+// Page refresh (Anthony, December 29, 2026): the app runs
+// installed on his phone with no browser chrome, so every page
+// carries this button in the top bar — one tap reloads the app
+// and re-reads everything, the same as force-closing and
+// reopening it. The press shows REFRESHING first, per the
+// button law.
+document.getElementById("pageRefreshBtn").addEventListener("click", () => {
+  const btn = document.getElementById("pageRefreshBtn");
+  btn.disabled = true;
+  btn.textContent = "REFRESHING\u2026";
+  window.location.reload();
 });
 
 document.getElementById("signoutBtn").addEventListener("click", async () => {
